@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"log"
 	"os"
@@ -323,6 +324,83 @@ func (h *winHost) unseal(sealed string) (string, error) {
 		return "", err
 	}
 	return string(takeBlob(out)), nil
+}
+
+func (h *winHost) docsDir() string {
+	// Asks Windows, because Documents is often moved into OneDrive.
+	if p, err := windows.KnownFolderPath(windows.FOLDERID_Documents, 0); err == nil {
+		return p
+	}
+	return filepath.Join(os.Getenv("USERPROFILE"), "Documents")
+}
+
+func (h *winHost) localDir() string { return os.Getenv("LOCALAPPDATA") }
+
+type devMode struct {
+	name                                          [32]uint16
+	specVersion, driverVersion, size, driverExtra uint16
+	fields                                        uint32
+	pos                                           [2]int32
+	orientation, fixedOutput                      uint32
+	color, duplex, yRes, ttOption, collate        int16
+	formName                                      [32]uint16
+	logPixels                                     uint16
+	bits, width, height, flags, hz                uint32
+	rest                                          [8]uint32
+}
+
+func (h *winHost) hardware() Hardware {
+	var hw Hardware
+	const class = `SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}`
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, class, registry.READ); err == nil {
+		subs, _ := k.ReadSubKeyNames(-1)
+		k.Close()
+		var most uint64
+		for _, s := range subs {
+			e, err := registry.OpenKey(registry.LOCAL_MACHINE, class+`\`+s, registry.QUERY_VALUE)
+			if err != nil {
+				continue
+			}
+			name, _, _ := e.GetStringValue("DriverDesc")
+			mem, _, err := e.GetIntegerValue("HardwareInformation.qwMemorySize")
+			if err != nil { // some drivers store it as raw bytes
+				if b, _, err := e.GetBinaryValue("HardwareInformation.qwMemorySize"); err == nil && len(b) >= 8 {
+					mem = binary.LittleEndian.Uint64(b)
+				}
+			}
+			e.Close()
+			if name != "" && !strings.Contains(name, "Basic") && (hw.GPU == "" || mem > most) {
+				hw.GPU, most = name, mem
+			}
+		}
+		hw.VRAM = int((most + 1<<29) >> 30)
+	}
+	hw.CPU = strings.TrimSpace(regString(registry.LOCAL_MACHINE, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`, "ProcessorNameString"))
+	mem := struct {
+		size, load uint32
+		total      uint64
+		rest       [6]uint64
+	}{size: 64}
+	if r, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&mem))); r != 0 {
+		hw.RAM = int((mem.total + 1<<30) >> 30)
+	}
+	enum := user32.NewProc("EnumDisplaySettingsW")
+	var d devMode
+	d.size = uint16(unsafe.Sizeof(d))
+	if r, _, _ := enum.Call(0, uintptr(uint32(0xffffffff)), uintptr(unsafe.Pointer(&d))); r != 0 { // -1: the mode in use
+		hw.Width, hw.Height, hw.Hz, hw.MaxHz = int(d.width), int(d.height), int(d.hz), int(d.hz)
+	}
+	for i := uintptr(0); i < 5000; i++ {
+		var m devMode
+		m.size = uint16(unsafe.Sizeof(m))
+		if r, _, _ := enum.Call(0, i, uintptr(unsafe.Pointer(&m))); r == 0 {
+			break
+		}
+		if int(m.width) == hw.Width && int(m.height) == hw.Height && int(m.hz) > hw.MaxHz {
+			hw.MaxHz = int(m.hz)
+		}
+	}
+	return hw
 }
 
 func (h *winHost) stores() storePaths {

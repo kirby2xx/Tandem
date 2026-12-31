@@ -40,6 +40,11 @@ func (devHost) restore()                        { fmt.Println("restore") }
 func (devHost) fullscreen(b bool)               { fmt.Println("fullscreen", b) }
 func (devHost) seal(s string) (string, error)   { return "x" + s, nil }
 func (devHost) unseal(s string) (string, error) { return s[1:], nil }
+func (devHost) docsDir() string                 { return os.Getenv("TANDEM_DOCS") }
+func (devHost) localDir() string                { return os.Getenv("TANDEM_LOCAL") }
+func (devHost) hardware() Hardware {
+	return Hardware{GPU: "AMD Radeon RX 9070 XT", VRAM: 16, CPU: "AMD Ryzen 7 7800X3D 8-Core Processor", RAM: 32, Width: 2560, Height: 1440, Hz: 320, MaxHz: 320}
+}
 func (devHost) stores() storePaths {
 	p := storePaths{riot: os.Getenv("TANDEM_RIOT")}
 	if x := os.Getenv("TANDEM_XBOX"); x != "" {

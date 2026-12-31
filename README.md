@@ -8,6 +8,8 @@ Tandem reads the game lists Steam and Epic keep on your PC, and starts games thr
 
 Each game has a Mods page that searches GameBanana, Thunderstore and Nexus Mods. Nexus may ask for your own personal key, which is encrypted on your PC and only sent to Nexus.
 
+**Best settings** checks your graphics card, processor and screen, shows what it would change, and changes it when you choose Apply. It can do that for BeamNG.drive, Assetto Corsa, Fortnite, Rocket League and Rainbow Six Siege (screen settings only). Other games get advice to set by hand. Your old settings are kept, with a button to put them back.
+
 ## Building
 
 Needs Go 1.26 or newer. Every library is in `vendor/`, including a slightly changed copy of go-webview2 (dark window while loading).
@@ -20,6 +22,7 @@ Needs Go 1.26 or newer. Every library is in `vendor/`, including a slightly chan
 - `stores.go`: Xbox, Riot and Ubisoft, and borrowing cover art from Steam's store by exact name
 - `folders.go`: folders and pictures the player chooses
 - `mods.go`: the mod sites. `thunderstore.json` matches Steam games to Thunderstore, from Thunderstore's public game list
+- `tune.go`: best settings for each game
 - `main.go`: the app itself
 - `host_windows.go`: the window and everything specific to Windows
 - `update.go`: self-update, from this repository's `download` folder only

@@ -181,7 +181,7 @@ function drawStage(fresh) {
   p.className = g.running ? "live-now" : wait ? "wait" : "";
   p.firstChild.textContent = g.running ? "Playing now" : wait ? "Starting…" : g.installed ? "Play" : "Install";
   const patch = $("#patch"), had = patch === document.activeElement;
-  $("#mods").hidden = !!g.noMods;
+  $("#mods").hidden = $("#best").hidden = !!g.noMods;
   $("#why").hidden = $("#again").hidden = chosen !== g.id || view !== "hub";
   patch.hidden = !(g.installed && g.updatePending) || g.running;
   if (patch.hidden && had) p.focus();
@@ -278,6 +278,7 @@ function back() {
   if (draft) return closeEditor();
   if (keyOpen()) return closeKey();
   if (askOpen()) return closeAsk();
+  if (tuneOpen()) return closeTune();
   if (!$("#menu").hidden) return closeMenu();
   if (view === "mods") { if ($("#mq").value) { $("#mq").value = ""; return loadMods(); } go(modFrom); $("#mods").focus({ preventScroll: true }); return; }
   if (view === "hub") { chosen = ""; return go("library"); }
@@ -359,7 +360,7 @@ function gameMenu(g = picked, from = $("#more"), at = null) {
   // Only offered when there is one. Epic doesn't say which of its games need updating.
   if (g.installed && g.updatePending) items.push({ text: "Update game", do: () => updateGames("steam") });
   if (g.installed && !g.hidden) items.push(g.pinned ? { text: "Unpin", do: () => mark(g, { pinned: false }, `${g.name} unpinned.`) } : { text: "Pin to the front", do: () => mark(g, { pinned: true }, `${g.name} pinned to the front.`) });
-  if (!g.noMods) items.push({ text: "Mods", do: () => openMods(g) });
+  if (!g.noMods) items.push({ text: "Best settings", do: () => openTune(g) }, { text: "Mods", do: () => openMods(g) });
   items.push({ text: "Folders", do: () => folderPicker(g, from, at) });
   if (g.store !== "own") items.push({ text: "Change pictures", do: () => picturesMenu(g, from, at) });
   if (g.installed) items.push({ text: "Open game folder", do: () => post("folder", { id: g.id }) });
@@ -647,6 +648,61 @@ async function moreMods(b) {
   if (site === modSite) drawMods();
 }
 const keyOpen = () => !$("#keyform").hidden;
+/* ---------- Best settings ---------- */
+const tuneOpen = () => !$("#tune").hidden;
+const modal = () => draft ? $("#editor") : askOpen() ? $("#askform") : keyOpen() ? $("#keyform") : tuneOpen() ? $("#tune") : null;
+let tuning = null; // { g, plan, ask }
+const goals = [["fps", "High frame rate"], ["balanced", "Balanced"], ["looks", "Best looking"]];
+const chip = n => n.replace(/\((R|TM)\)/gi, "").replace(/^(AMD|NVIDIA|Intel)\s+/i, "").replace(/\s+(\d+-Core )?Processor.*$/i, "").replace(/\s+@.*$/, "").replace(/\s+CPU$/i, "").trim();
+async function openTune(g = picked) {
+  if (!g) return;
+  opener = document.activeElement?.closest("#menu") ? opener : document.activeElement;
+  tuning = { g, plan: null, ask: 0 };
+  $("#toast").classList.remove("on");
+  $("#tunetitle").textContent = `Best settings for ${g.name}`; $("#tunepc").textContent = "Checking your PC…"; $("#tuneerror").textContent = "";
+  $("#tunehz").hidden = $("#tuneapply").hidden = $("#tuneundo").hidden = true;
+  $("#tunegoals").replaceChildren(); $("#tunebody").replaceChildren();
+  $("#tune").hidden = $("#scrim").hidden = false; body.classList.add("editing"); $("#tuneclose").focus();
+  await loadTune("");
+  if (tuneOpen()) ($("#tuneapply").hidden ? $("#tuneclose") : $("#tuneapply")).focus();
+}
+function closeTune() { $("#tune").hidden = $("#scrim").hidden = true; body.classList.remove("editing"); tuning = null; (opener?.isConnected && opener.offsetParent ? opener : view === "home" ? tileNow() : view === "hub" ? $("#play") : $("#grid .card"))?.focus({ preventScroll: true }); }
+async function loadTune(goal) {
+  const t = tuning, n = ++t.ask;
+  try { const p = await get(`tune?id=${encodeURIComponent(t.g.id)}&goal=${goal}`); if (tuning !== t || t.ask !== n) return; t.plan = p; drawTune(); }
+  catch { if (tuning === t) $("#tuneerror").textContent = "Tandem couldn't check this game. Try again."; }
+}
+function drawTune() {
+  const { g, plan: p } = tuning, h = p.hardware;
+  $("#tunepc").textContent = [chip(h.gpu) || "Unknown graphics card", chip(h.cpu), h.ram && `${h.ram} GB memory`, h.width && `${h.width} × ${h.height}` + (h.hz > 1 ? ` at ${h.hz} Hz` : "")].filter(Boolean).join("  ·  ");
+  $("#tunehz").hidden = !(h.maxHz > h.hz + 1);
+  $("#tunehz").textContent = `Your screen can run at ${h.maxHz} Hz but Windows is using ${h.hz}. Open display settings`;
+  const had = document.activeElement?.dataset?.goal;
+  $("#tunegoals").replaceChildren(...goals.map(([k, name]) => { const b = el("button", { type: "button", className: "chip", textContent: name, onclick: () => { $("#tuneerror").textContent = ""; loadTune(k); } }); b.dataset.nav = ""; b.dataset.goal = k; b.setAttribute("aria-pressed", k === p.goal); return b; }));
+  if (had) $(`#tunegoals [data-goal=${had}]`).focus();
+  const out = [], n = p.changes.length;
+  if (n) {
+    out.push(el("table", {}, el("tbody", {}, ...p.changes.map(c => el("tr", {}, el("th", { scope: "row", textContent: c.label }), el("td", { textContent: c.from }), el("td", { textContent: "→" }), el("td", { textContent: c.to }))))));
+    if (p.same) out.push(el("p", { textContent: p.same === 1 ? "1 other setting is already right." : `${p.same} other settings are already right.` }));
+  } else if (p.missing) out.push(el("p", { className: "lead", textContent: `${g.name} hasn't saved any settings yet. Open it once, close it, then come back here.` }));
+  else if (p.edits) out.push(el("p", { className: "lead", textContent: "Nothing to change. Everything Tandem can set here is already right for this choice." }));
+  else out.push(el("p", { className: "lead", textContent: "Tandem can't change this game's settings by itself. Set these in the game's own menu:" }));
+  if (p.tips.length) out.push(el("ul", {}, ...p.tips.map(t => el("li", { textContent: t }))));
+  $("#tunebody").replaceChildren(...out); $("#tunebody").scrollTop = 0;
+  const hadBtn = document.activeElement;
+  $("#tuneapply").hidden = !n; $("#tuneapply").textContent = n === 1 ? "Apply 1 change" : `Apply ${n} changes`;
+  $("#tuneundo").hidden = !p.undo;
+  if (hadBtn?.hidden) $("#tuneclose").focus();
+}
+async function applyTune(undo) {
+  const t = tuning; if (!t?.plan || t.busy) return;
+  t.busy = true; $("#tuneerror").textContent = "";
+  const r = await post("tune", { id: t.g.id, goal: t.plan.goal, undo }, m => { $("#tuneerror").textContent = m; });
+  t.busy = false;
+  if (!r || tuning !== t) return;
+  toast(undo ? `Your old settings for ${t.g.name} are back.` : `Done. ${t.g.name} will use the new settings next time you play.`);
+  loadTune(t.plan.goal);
+}
 function openKey() { $("#toast").classList.remove("on"); opener = document.activeElement; $("#keybox").value = ""; $("#keyform").hidden = $("#scrim").hidden = false; body.classList.add("editing"); $("#keyget").focus(); }
 function closeKey() { $("#keyform").hidden = $("#scrim").hidden = true; $("#keybox").value = ""; body.classList.remove("editing"); (opener?.isConnected ? opener : $("#modback")).focus({ preventScroll: true }); }
 async function saveKey() {
@@ -676,8 +732,9 @@ const chime = () => sound(() => { note(392, 0, .5, .04); note(587, .08, .6, .04)
 /* ---------- Arrow keys and controller ---------- */
 function move(dir) {
   body.classList.remove("mouse");
-  const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!draft || keyOpen() || askOpen(), scope = menuOpen ? $("#menu") : askOpen() ? $("#askform") : keyOpen() ? $("#keyform") : editing ? $("#editor") : document;
-  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
+  const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!modal(), scope = menuOpen ? $("#menu") : modal() || document;
+  if (tuneOpen() && (dir === "up" || dir === "down")) { const b = $("#tunebody"), was = b.scrollTop; b.scrollTop += dir === "up" ? -90 : 90; if (b.scrollTop !== was) return; }
+  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform,#tune") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
   if (!all.includes(here)) return (menuOpen || editing ? all[0] : view === "home" ? tileNow() : view === "hub" ? $("#play") : view === "mods" ? $("#modback") : $("#grid .card") || all[0])?.focus({ preventScroll: true });
   const inRow = here.classList.contains("tile"), side = dir === "left" || dir === "right";
   if (inRow && side) { (dir === "left" ? here.previousElementSibling : here.nextElementSibling)?.focus({ preventScroll: true }); return; }
@@ -703,8 +760,8 @@ function press() { const e = document.activeElement; if (e.classList.contains("t
 function toLibrary(search) { if (view !== "library") go("library"); if (search) { $("#q").focus(); $("#q").select(); } }
 
 addEventListener("keydown", e => {
-  if (draft || keyOpen() || askOpen()) {
-    if (e.key === "Tab") { const f = [...(draft ? $("#editor") : askOpen() ? $("#askform") : $("#keyform")).querySelectorAll("[data-nav]")].filter(x => x.offsetParent), i = f.indexOf(document.activeElement); e.preventDefault(); body.classList.remove("mouse"); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); return; }
+  if (modal()) {
+    if (e.key === "Tab") { const f = [...modal().querySelectorAll("[data-nav]")].filter(x => x.offsetParent), i = f.indexOf(document.activeElement); e.preventDefault(); body.classList.remove("mouse"); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); return; }
     if (e.key === "F5" || e.key === "F11" || (e.ctrlKey && "rf".includes(e.key.toLowerCase()))) return e.preventDefault();
     if (!/^Arrow(Up|Down|Left|Right)$|^Escape$/.test(e.key)) return;
   }
@@ -722,7 +779,7 @@ addEventListener("keydown", e => {
 addEventListener("contextmenu", e => {
   if (e.target.matches?.("input")) return;
   e.preventDefault();
-  if (draft || keyOpen() || askOpen()) return;
+  if (modal()) return;
   closeMenu();
   const shelf = e.target.closest?.("[data-folder]"), f = shelf && folders.find(f => f.id === shelf.dataset.folder);
   if (f) return folderMenu(f, shelf, { x: e.clientX, y: e.clientY });
@@ -768,7 +825,7 @@ function pads() {
       body.classList.remove("mouse");
       if (arrow) move(k);
       else if (k === "ok") press();
-      else if ((draft || keyOpen() || askOpen()) && k !== "no") continue;
+      else if (modal() && k !== "no") continue;
       else if (k === "no") back();
       else if (k === "more") { if (!$("#menu").hidden) closeMenu(); else if (view === "mods") return requestAnimationFrame(pads); else if (view !== "library") gameMenu(); else { const c = document.activeElement, g = games.find(g => g.id === c.dataset.id); if (g) gameMenu(g, c); } }
       else if (k === "find") { if (view === "mods") $("#mq").focus(); else toLibrary(true); }
@@ -782,7 +839,7 @@ function pads() {
 /* ---------- Start ---------- */
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => go(t.dataset.go));
 $("#play").onclick = play; $("#more").onclick = () => gameMenu(); $("#gear").onclick = settingsMenu; $("#back").onclick = back;
-$("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (!draft && !keyOpen() && !askOpen()) closeMenu(); };
+$("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (!modal()) closeMenu(); };
 $("#askform").onsubmit = e => { e.preventDefault(); const v = $("#askbox").value.trim(); if (v && answer) answer(v); else refuse("Give the folder a name first."); }; $("#askno").onclick = closeAsk;
 $("#pickme").onclick = () => { passed = []; pickForMe(); }; $("#again").onclick = pickForMe; $("#add").onclick = addGame; $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
 $("#editor").onsubmit = e => { e.preventDefault(); saveEditor(); }; $("#edcancel").onclick = closeEditor; $("#edname").oninput = drawEditor;
@@ -790,6 +847,7 @@ $("#mods").onclick = () => openMods(picked); $("#modback").onclick = () => { $("
 let typingMods; $("#mq").oninput = () => { clearTimeout(typingMods); typingMods = setTimeout(loadMods, 450); };
 $("#keyform").onsubmit = e => { e.preventDefault(); saveKey(); }; $("#keycancel").onclick = closeKey;
 $("#keyget").onclick = () => post("link", { url: "https://next.nexusmods.com/settings/api-keys" });
+$("#best").onclick = () => openTune(); $("#tuneclose").onclick = closeTune; $("#tuneapply").onclick = () => applyTune(false); $("#tuneundo").onclick = () => applyTune(true); $("#tunehz").onclick = () => post("display", {}, m => { $("#tuneerror").textContent = m; });
 $("#edclear").onclick = () => { draft.cover = draft.hero = ""; draft.clear = true; drawEditor(); $("[data-pick=cover]").focus(); };
 document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFor(b.dataset.pick));
  $("#q").oninput = drawGrid;

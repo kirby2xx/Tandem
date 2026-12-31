@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.4.0"
+var appVersion = "1.5.0"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -68,15 +68,16 @@ type epicPlay struct {
 }
 
 type State struct {
-	Pinned   map[string]bool      `json:"pinned"`
-	Hidden   map[string]bool      `json:"hidden"`
-	Tracked  map[string]*epicPlay `json:"epic"`               // play time Tandem measures itself
-	Americas bool                 `json:"americas"`           // Americas Launcher has been offered once
-	NexusKey string               `json:"nexusKey,omitempty"` // encrypted by Windows for this account
-	Folders  []*Folder            `json:"folders"`
-	Pictures map[string]pictures  `json:"pictures"`
-	Custom   []*Custom            `json:"custom"`
-	Settings Settings             `json:"settings"`
+	Pinned   map[string]bool       `json:"pinned"`
+	Hidden   map[string]bool       `json:"hidden"`
+	Tracked  map[string]*epicPlay  `json:"epic"`               // play time Tandem measures itself
+	Americas bool                  `json:"americas"`           // Americas Launcher has been offered once
+	NexusKey string                `json:"nexusKey,omitempty"` // encrypted by Windows for this account
+	Folders  []*Folder             `json:"folders"`
+	Pictures map[string]pictures   `json:"pictures"`
+	Tuned    map[string][]undoStep `json:"tuned"` // settings as they were, for Undo
+	Custom   []*Custom             `json:"custom"`
+	Settings Settings              `json:"settings"`
 }
 
 // host is everything that needs the operating system.
@@ -95,6 +96,9 @@ type host interface {
 	seal(secret string) (string, error) // encrypt for this Windows account
 	unseal(sealed string) (string, error)
 	stores() storePaths
+	hardware() Hardware
+	docsDir() string
+	localDir() string
 	findProgram(exe string) string // where Windows last saw it run from
 	restart() error
 }
@@ -133,6 +137,9 @@ func newApp(h host, dataDir string) *app {
 	}
 	if a.state.Hidden == nil {
 		a.state.Hidden = map[string]bool{}
+	}
+	if a.state.Tuned == nil {
+		a.state.Tuned = map[string][]undoStep{}
 	}
 	if a.state.Pictures == nil {
 		a.state.Pictures = map[string]pictures{}
@@ -742,6 +749,7 @@ func (a *app) serve() (string, error) {
 		}
 		http.NotFound(w, r)
 	})
+	a.tuneRoutes(m, read, reply, result)
 	a.folderRoutes(m, read, reply, result)
 	a.modRoutes(m, read, reply, result)
 	m.Handle("GET /", files)

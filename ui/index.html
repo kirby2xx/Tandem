@@ -36,6 +36,7 @@
       <button id="patch" data-nav hidden>Update</button>
       <button id="again" data-nav hidden>Pick another</button>
       <button id="mods" data-nav>Mods</button>
+      <button id="best" data-nav>Best settings</button>
       <button class="round" id="more" data-nav aria-label="More options" aria-haspopup="true"><svg viewBox="0 0 24 24" class="solid"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
     </div>
     <dl id="facts"></dl>
@@ -97,6 +98,15 @@
   <p id="askerror" role="alert"></p>
   <div class="ends"><button type="button" data-nav id="askno">Cancel</button><button type="submit" data-nav id="askyes"></button></div>
 </form>
+<section id="tune" role="dialog" aria-modal="true" aria-labelledby="tunetitle" hidden>
+  <h2 id="tunetitle"></h2>
+  <p id="tunepc"></p>
+  <button type="button" class="link" data-nav id="tunehz" hidden></button>
+  <div id="tunegoals" role="group" aria-label="What matters most"></div>
+  <div id="tunebody"></div>
+  <p id="tuneerror" role="alert"></p>
+  <div class="ends"><button type="button" data-nav id="tuneundo">Put my old settings back</button><button type="button" data-nav id="tuneclose">Close</button><button type="button" data-nav id="tuneapply">Apply</button></div>
+</section>
 <form id="keyform" role="dialog" aria-modal="true" aria-labelledby="keytitle" hidden>
   <h2 id="keytitle">Connect Nexus Mods</h2>
   <p>Nexus Mods gives each member a free personal key. Create one on its website, then paste it here. Tandem keeps it encrypted on this PC and only sends it to Nexus Mods.</p>

@@ -43,8 +43,8 @@ svg.solid{fill:currentColor;stroke:none}
 #updates b:empty{display:none}
 #menu .count{min-width:1.6rem;padding:0 .45rem;border-radius:1rem;background:#2468d6;color:#fff;text-align:center;font-style:normal;font-weight:600;font-size:.95rem;line-height:1.6rem}
 #menu .head{padding-bottom:.35rem;color:#fff;font-weight:600;font-size:1.05rem}
-#patch,#mods,#again{height:3.5rem;padding:0 1.8rem;border-radius:3.5rem;background:var(--glass);backdrop-filter:blur(16px);font-size:1.12rem;font-weight:500}
-#patch:hover,#mods:hover,#again:hover{background:rgba(70,82,106,.7)}
+#patch,#mods,#again,#best{height:3.5rem;padding:0 1.8rem;border-radius:3.5rem;background:var(--glass);backdrop-filter:blur(16px);font-size:1.12rem;font-weight:500}
+#patch:hover,#mods:hover,#again:hover,#best:hover{background:rgba(70,82,106,.7)}
 #clock{font-size:1.3rem;font-variant-numeric:tabular-nums;margin-left:.9rem}
 [data-nav]:focus{box-shadow:0 0 0 .13rem var(--night),0 0 0 .3rem #fff}
 .mouse [data-nav]:focus:not(.tile):not(input){box-shadow:none}
@@ -216,6 +216,28 @@ body:not([data-view=mods]) #modview,[data-view=mods] #library,[data-view=mods] #
 .ends{display:flex;justify-content:flex-end;gap:.7rem;margin-top:.4rem}
 .ends button{height:3.1rem;padding:0 1.9rem;font-size:1.08rem}
 .ends #edsave{background:#fff;color:#0b0e15;font-weight:600}
+#tune{position:fixed;z-index:9;left:50%;top:50%;width:min(46rem,94vw);max-height:92vh;display:flex;flex-direction:column;transform:translate(-50%,-50%);padding:2rem 2.2rem;border-radius:1.6rem;background:#181e2b;box-shadow:0 2rem 6rem rgba(0,0,0,.7),0 0 0 1px var(--line)}
+#tune[hidden]{display:none}
+#tune h2{font-weight:400;font-size:1.8rem;line-height:1.2;margin-bottom:.4rem}
+#tunepc{color:var(--soft)}
+#tune .link{margin-top:.3rem;text-align:left}
+#tunegoals{display:flex;gap:.5rem;margin:1.2rem 0 1rem;min-height:2.4rem;flex:none}
+#tunegoals .chip[aria-pressed=true]{background:#fff;color:#0b0e15}
+#tunebody{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent;padding-right:.6rem}
+#tunebody table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#tunebody th{text-align:left;font-weight:400;padding:.42rem 0}
+#tunebody tr+tr>*{border-top:1px solid rgba(255,255,255,.08)}
+#tunebody td{padding:.42rem 0 .42rem .9rem;white-space:nowrap}
+#tunebody td:nth-child(2),#tunebody td:nth-child(3){color:var(--soft)}
+#tunebody td:nth-child(2){text-align:right}
+#tunebody td:nth-child(4){font-weight:600;width:7.5rem}
+#tunebody p{color:var(--soft);margin-top:.8rem}
+#tunebody .lead{color:var(--ink);font-size:1.1rem;margin-top:.2rem}
+#tunebody ul{margin:1rem 0 0;padding-left:1.2rem;color:var(--soft)}
+#tunebody li{margin-top:.45rem}
+#tuneerror{color:#ffb3a8;min-height:1.4rem;margin-top:.7rem}
+#tuneundo{margin-right:auto}
+.ends #tuneapply{background:#fff;color:#0b0e15;font-weight:600}
 .editing #scrim{background:rgba(4,6,10,.6)}
 
 /* Menus */
