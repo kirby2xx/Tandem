@@ -1,0 +1,54 @@
+//go:build !windows
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+// Development stand-in so the interface can be exercised away from Windows.
+type devHost struct{}
+
+func newHost() host               { return devHost{} }
+func dataDir() string             { return os.Getenv("TANDEM_DATA") }
+func (devHost) steamRoot() string { return os.Getenv("TANDEM_STEAM") }
+func (devHost) epicData() string  { return os.Getenv("TANDEM_EPIC") }
+func (devHost) open(t string) error {
+	fmt.Println("open", t)
+	return nil
+}
+func (devHost) epicUninstall(name, dir string) bool {
+	fmt.Println("epicUninstall", name)
+	return os.Getenv("TANDEM_EPICREG") != ""
+}
+func (devHost) start(p, args string) error {
+	fmt.Println("start", p, args)
+	return nil
+}
+func (devHost) pick(kind string) (string, error) {
+	b, _ := os.ReadFile(os.Getenv("TANDEM_DATA") + "/pick-" + kind)
+	return strings.TrimSpace(string(b)), nil
+}
+func (devHost) processes() []string {
+	b, _ := os.ReadFile(os.Getenv("TANDEM_PROCS"))
+	return strings.Fields(string(b))
+}
+func (devHost) minimize()                 { fmt.Println("minimize") }
+func (devHost) restore()                  { fmt.Println("restore") }
+func (devHost) fullscreen(b bool)         { fmt.Println("fullscreen", b) }
+func (devHost) findProgram(string) string { return os.Getenv("TANDEM_AMERICAS") }
+func (devHost) restart() error            { fmt.Println("restart"); return nil }
+func (devHost) quit()                     { os.Exit(0) }
+
+func run() {
+	a := newApp(newHost(), dataDir())
+	a.scan()
+	u, err := a.serve()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(u)
+	a.watch()
+}

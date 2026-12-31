@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tandem</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="home" class="booting">
+<div id="backdrop" aria-hidden="true"><div class="art"></div><div class="art"></div><div class="shade"></div></div>
+
+<header id="top">
+  <nav aria-label="Main">
+    <button class="tab" data-nav data-go="home" aria-current="page">Games</button>
+    <button class="tab" data-nav data-go="library">Library</button>
+  </nav>
+  <div class="tools">
+    <button class="round" id="updates" data-nav aria-label="Updates" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/></svg><b hidden></b></button>
+    <button class="round" id="find" data-nav aria-label="Search your games"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg></button>
+    <button class="round" id="gear" data-nav aria-label="Settings" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg></button>
+    <time id="clock"></time>
+  </div>
+</header>
+
+<main>
+  <section id="row" aria-label="Your installed games"><div id="track"></div></section>
+
+  <section id="stage" aria-live="polite">
+    <button class="round back" id="back" data-nav aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button>
+    <div id="title"><img id="logo" alt=""><h1 id="name"></h1></div>
+    <p id="meta"></p>
+    <div id="actions">
+      <button id="play" data-nav><span></span></button>
+      <button id="patch" data-nav hidden>Update</button>
+      <button class="round" id="more" data-nav aria-label="More options" aria-haspopup="true"><svg viewBox="0 0 24 24" class="solid"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
+    </div>
+    <dl id="facts"></dl>
+  </section>
+
+  <section id="library" aria-label="Library">
+    <div class="bar">
+      <div id="filters" role="group" aria-label="Show"></div>
+      <button class="chip" id="add" data-nav><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a game</button>
+      <label id="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><input id="q" type="text" data-nav placeholder="Search" aria-label="Search your games" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <div id="grid"></div>
+  </section>
+
+  <section id="empty" hidden></section>
+</main>
+
+<div id="scrim" hidden></div>
+<div id="menu" role="menu" hidden></div>
+<form id="editor" role="dialog" aria-modal="true" aria-labelledby="edtitle" hidden>
+  <h2 id="edtitle"></h2>
+  <div class="cols">
+    <div id="preview"></div>
+    <div class="fields">
+      <label>Name<input id="edname" data-nav type="text" maxlength="80" autocomplete="off" spellcheck="false"></label>
+      <div class="field"><span>Program</span><div class="pickrow"><output id="edpath"></output><button type="button" data-nav data-pick="program">Change</button></div></div>
+      <label>Launch options <small>optional</small><input id="edargs" data-nav type="text" autocomplete="off" spellcheck="false"></label>
+      <button type="button" class="link" data-nav data-pick="file">Add a game file to the launch options</button>
+      <div class="field"><span>Pictures <small>optional</small></span><div class="pickrow pics"><button type="button" data-nav data-pick="cover">Choose cover</button><button type="button" data-nav data-pick="hero">Choose background</button><button type="button" data-nav id="edclear">Remove pictures</button></div></div>
+    </div>
+  </div>
+  <p id="ederror" role="alert"></p>
+  <div class="ends"><button type="button" data-nav id="edcancel">Cancel</button><button type="submit" data-nav id="edsave">Save</button></div>
+</form>
+<div id="toast" role="status"></div>
+<footer id="hints" hidden></footer>
+<script src="app.js"></script>
+</body>
+</html>

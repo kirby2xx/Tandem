@@ -1,0 +1,38 @@
+package main
+
+import (
+	"image"
+	_ "image/png"
+	"os"
+
+	"github.com/tc-hib/winres"
+	"github.com/tc-hib/winres/version"
+)
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func main() {
+	f, err := os.Open("../tandem/icon.png")
+	must(err)
+	img, _, err := image.Decode(f)
+	must(err)
+	rs := winres.ResourceSet{}
+	ic, err := winres.NewIconFromResizedImage(img, nil)
+	must(err)
+	must(rs.SetIcon(winres.ID(1), ic))
+	rs.SetManifest(winres.AppManifest{Compatibility: winres.Win10AndAbove, DPIAwareness: winres.DPIPerMonitorV2, ExecutionLevel: winres.AsInvoker, UseCommonControlsV6: true, LongPathAware: true})
+	vi := version.Info{}
+	vi.SetFileVersion("1.2.1.0")
+	vi.SetProductVersion("1.2.1.0")
+	vi.Set(0x409, version.ProductName, "Tandem")
+	vi.Set(0x409, version.FileDescription, "Tandem")
+	vi.Set(0x409, version.OriginalFilename, "Tandem.exe")
+	rs.SetVersionInfo(vi)
+	o, err := os.Create("../tandem/rsrc_windows_amd64.syso")
+	must(err)
+	must(rs.WriteObject(o, winres.ArchAMD64))
+	must(o.Close())
+}
