@@ -18,7 +18,7 @@
   <div class="tools">
     <button id="updates" data-nav aria-label="Updates" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/></svg><b></b></button>
     <button class="round" id="find" data-nav aria-label="Search your games"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg></button>
-    <button class="round" id="gear" data-nav aria-label="Settings" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg></button>
+    <button class="round" id="gear" data-nav aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M10.3 3.500h3.400l.5 2.500 1.700 1 2.400-.850 1.700 2.950-1.900 1.650v2.100l1.900 1.650-1.700 2.950-2.400-.850-1.700 1-.5 2.500h-3.400l-.5-2.500-1.700-1-2.400.850L4 14.500l1.900-1.650v-2.100L4 9.100l1.700-2.950 2.400.850 1.700-1z"/></svg></button>
     <time id="clock"></time>
   </div>
 </header>
@@ -35,11 +35,13 @@
       <button id="play" data-nav><span></span></button>
       <button id="patch" data-nav hidden>Update</button>
       <button id="again" data-nav hidden>Pick another</button>
-      <button id="mods" data-nav>Mods</button>
-      <button id="best" data-nav>Best settings</button>
       <button class="round" id="more" data-nav aria-label="More options" aria-haspopup="true"><svg viewBox="0 0 24 24" class="solid"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
     </div>
-    <dl id="facts"></dl>
+    <div id="cards">
+      <button class="act" id="best" data-nav><i class="shot"></i><svg viewBox="0 0 24 24"><path d="M5.600 18.500a8.500 8.500 0 1 1 12.800 0M12 13l3.800-4"/><circle cx="12" cy="13" r="1.200"/></svg><b>Best settings</b><span>Matched to your PC</span></button>
+      <button class="act" id="mods" data-nav><i class="shot"></i><svg viewBox="0 0 24 24"><path d="M12 3.500 20 8v8l-8 4.500L4 16V8zM4 8l8 4.500L20 8M12 12.500v8"/></svg><b>Mods</b><span>Find and download</span></button>
+      <dl id="facts"></dl>
+    </div>
   </section>
 
   <section id="library" aria-label="Library">
@@ -75,7 +77,16 @@
   <section id="empty" hidden></section>
 </main>
 
+<button id="handle" data-nav aria-label="Control centre"><i></i></button>
+<section id="launch" aria-live="polite" hidden><img alt=""><h2></h2><p>Starting</p><i></i></section>
+<section id="setpage" role="dialog" aria-modal="true" aria-labelledby="settitle" hidden>
+  <header><button class="round" data-nav id="setback" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button><h1 id="settitle">Settings</h1></header>
+  <nav id="setlist" aria-label="Settings"></nav>
+  <div id="setpanel"></div>
+</section>
 <div id="scrim" hidden></div>
+<section id="center" role="dialog" aria-modal="true" aria-label="Control centre" hidden><div id="recent"></div><div id="icons"></div></section>
+<div id="boot" aria-hidden="true"><canvas></canvas><p>Tandem</p></div>
 <div id="menu" role="menu" hidden></div>
 <form id="editor" role="dialog" aria-modal="true" aria-labelledby="edtitle" hidden>
   <h2 id="edtitle"></h2>

@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.5.0"
+var appVersion = "1.6.0"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -59,6 +59,7 @@ type Game struct {
 type Settings struct {
 	Fullscreen bool `json:"fullscreen"`
 	StepAside  bool `json:"stepAside"`
+	SkipIntro  bool `json:"skipIntro"`
 	Sounds     bool `json:"sounds"`
 }
 

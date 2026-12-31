@@ -163,7 +163,7 @@ function drawStage(fresh) {
   stage.style.visibility = g ? "" : "hidden";
   if (!g) return;
   clearTimeout(settle);
-  settle = setTimeout(() => backdrop(g), fresh ? 130 : 0); // don't load every hero while flicking past
+  settle = setTimeout(() => { backdrop(g); document.querySelectorAll("#cards .shot").forEach(x => { x.style.backgroundImage = `url("${art(g, "hero")}")`; }); }, fresh ? 130 : 0); // don't load every hero while flicking past
   $("#name").textContent = g.name;
   const logo = $("#logo"), src = art(g, "logo");
   if (logo.dataset.src !== src) {
@@ -189,6 +189,7 @@ function drawStage(fresh) {
   if (g.minutes > 0) facts.push(["Time played", time(g.minutes)]);
   if (g.installed || g.lastPlayed) facts.push(["Last played", g.running ? "Now" : ago(g.lastPlayed)]);
   if (g.size) facts.push(["On your drive", size(g.size)]);
+  if (launching && (g.running || !waiting)) endLaunch();
   $("#facts").replaceChildren(...facts.map(([k, v]) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
   if (fresh) { stage.classList.remove("swap"); void stage.offsetWidth; stage.classList.add("swap"); }
 }
@@ -256,6 +257,7 @@ function drawGrid() {
 
 /* ---------- Moving between screens ---------- */
 function go(where, focus = true) {
+  endLaunch();
   const from = view;
   view = where; body.dataset.view = where;
   body.classList.toggle("isempty", !games.length && where !== "library");
@@ -279,11 +281,14 @@ function back() {
   if (keyOpen()) return closeKey();
   if (askOpen()) return closeAsk();
   if (tuneOpen()) return closeTune();
+  if (centerOpen()) return closeCenter();
+  if (setOpen()) return closeSettings();
   if (!$("#menu").hidden) return closeMenu();
   if (view === "mods") { if ($("#mq").value) { $("#mq").value = ""; return loadMods(); } go(modFrom); $("#mods").focus({ preventScroll: true }); return; }
   if (view === "hub") { chosen = ""; return go("library"); }
   if (view === "library") { if ($("#q").value) { $("#q").value = ""; return drawGrid(); } return go("home"); }
-  tileNow()?.focus({ preventScroll: true });
+  if (games.length && !document.activeElement?.classList.contains("tile")) return tileNow()?.focus({ preventScroll: true });
+  openCenter();
 }
 
 /* ---------- Playing ---------- */
@@ -293,7 +298,7 @@ async function play() {
   if (g.running) return toast(g.name + " is already running.");
   if (!g.installed) { if (await post("play", { id: g.id })) toast(`Opening ${storeName[g.store]} to install ${g.name}.`); return; }
   waiting = { id: g.id, until: Date.now() + 90e3 };
-  drawStage(false); chime();
+  drawStage(false); chime(); startLaunch(g);
   if (!await post("play", { id: g.id })) { waiting = null; drawStage(false); }
 }
 async function uninstall(g) {
@@ -371,16 +376,117 @@ function gameMenu(g = picked, from = $("#more"), at = null) {
   menu(from, items, at);
 }
 const save = () => post("settings", settings);
-function settingsMenu() {
-  const notes = [];
-  for (const s of ["steam", "epic"]) if (problems[s]) notes.push({ note: `${s === "steam" ? "Steam" : "The Epic Games Launcher"} ${problems[s] === "missing" ? "wasn't found on this PC" : "couldn't be read"}, so its games aren't listed.` });
-  menu($("#gear"), [
-    { text: "Full screen", on: settings.fullscreen, do: v => { settings.fullscreen = v; save(); } },
-    { text: "Minimise while a game runs", on: settings.stepAside, do: v => { settings.stepAside = v; save(); } },
-    { text: "Menu sounds", on: settings.sounds, do: v => { settings.sounds = v; save(); } },
-    "-", ...notes, { text: "Add a game or app", do: addGame }, { text: "Refresh library", do: rescan }, { text: "Minimise Tandem", do: () => post("window", { action: "minimize" }) }, { text: "Quit Tandem", do: () => post("window", { action: "quit" }) }, { note: "Version " + version },
-  ]);
+const icons = {
+  screen: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 20.500h6"/></svg>',
+  sound: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>',
+  mute: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></svg>',
+  games: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"/></svg>',
+  updates: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/></svg>',
+  power: '<svg viewBox="0 0 24 24"><path d="M12 3.500v8M7 6.800a7.500 7.500 0 1 0 10 0"/></svg>',
+  home: '<svg viewBox="0 0 24 24"><path d="m4 11 8-7 8 7M6 9.500V20h12V9.500"/></svg>',
+  find: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.500 5.500"/></svg>',
+  small: '<svg viewBox="0 0 24 24"><path d="M5 18h14"/></svg>',
+  cog: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M10.3 3.500h3.400l.5 2.500 1.700 1 2.400-.850 1.700 2.950-1.900 1.650v2.100l1.900 1.650-1.700 2.950-2.400-.850-1.700 1-.5 2.500h-3.400l-.5-2.500-1.700-1-2.400.850L4 14.500l1.900-1.650v-2.100L4 9.100l1.700-2.950 2.400.850 1.700-1z"/></svg>'
+};
+/* ---------- Settings ---------- */
+const setOpen = () => !$("#setpage").hidden;
+let setTab = "screen", setFrom = null;
+const flip = (key, text, about, not) => ({ text, about, on: not ? !settings[key] : !!settings[key], do: v => { settings[key] = not ? !v : v; save(); } });
+const pages = {
+  screen: ["Screen", () => [flip("fullscreen", "Full screen", "F11 also switches this."), flip("stepAside", "Minimise while a game runs", "Tandem comes back when you close the game."), flip("skipIntro", "Opening animation", "Plays each time Tandem starts. Any button skips it.", true)]],
+  sound: ["Sound", () => [flip("sounds", "Menu sounds", "Soft sounds as you move around.")]],
+  games: ["Games and apps", () => [
+    ...["steam", "epic"].filter(s => problems[s]).map(s => ({ note: `${s === "steam" ? "Steam" : "The Epic Games Launcher"} ${problems[s] === "missing" ? "wasn't found on this PC" : "couldn't be read"}, so its games aren't listed.` })),
+    { text: "Add a game or app", about: "For anything that isn't from one of your stores.", do: () => { closeSettings(); addGame(); } }, { text: "Refresh library", about: "Looks for games you've installed or removed.", do: rescan }]],
+  updates: ["Updates", () => updateItems().filter(i => i !== "-")],
+  power: ["Tandem", () => [{ note: "Version " + version }, { text: "Minimise Tandem", do: () => { closeSettings(); post("window", { action: "minimize" }); } }, { text: "Quit Tandem", do: () => post("window", { action: "quit" }) }]]
+};
+function openSettings(tab) {
+  if (modal()) return;
+  setFrom = document.activeElement; setTab = tab || "screen";
+  $("#toast").classList.remove("on");
+  $("#setlist").replaceChildren(...Object.entries(pages).map(([k, [name]]) => {
+    const b = el("button", { onclick: () => { showSettings(k); if (!body.classList.contains("mouse")) $("#setpanel [data-nav]")?.focus(); }, onfocus: () => { if (setTab !== k) { showSettings(k); tick(.9); } } });
+    b.innerHTML = icons[k]; b.append(name); b.dataset.nav = ""; b.dataset.tab = k; return b;
+  }));
+  $("#setpage").hidden = false; body.classList.add("covered");
+  showSettings(setTab); $(`#setlist [data-tab=${setTab}]`).focus();
 }
+function showSettings(k) {
+  setTab = k;
+  document.querySelectorAll("#setlist button").forEach(b => b.toggleAttribute("aria-current", b.dataset.tab === k));
+  $("#setpanel").replaceChildren(el("h2", { textContent: pages[k][0] }), ...pages[k][1]().map(i => {
+    if (i.note) return el("p", { textContent: i.note });
+    const b = el("button", { onclick: () => { if ("on" in i) { i.on = !i.on; b.setAttribute("aria-checked", i.on); tick(); i.do(i.on); } else i.do(); } }, el("span", {}, i.text, ...(i.about ? [el("small", { textContent: i.about })] : [])));
+    b.dataset.nav = "";
+    if (i.count) b.append(el("i", { className: "count", textContent: i.count }));
+    if ("on" in i) { b.setAttribute("role", "switch"); b.setAttribute("aria-checked", i.on); b.append(el("i", { className: "switch" })); }
+    return b;
+  }));
+}
+function closeSettings() { $("#setpage").hidden = true; body.classList.remove("covered"); (setFrom?.isConnected && setFrom.offsetParent && setFrom !== body ? setFrom : tileNow())?.focus({ preventScroll: true }); }
+
+/* ---------- Control centre ---------- */
+const centerOpen = () => !$("#center").hidden;
+let centerFrom = null;
+function openCenter() {
+  if (modal() || booting) return;
+  centerFrom = document.activeElement;
+  $("#toast").classList.remove("on");
+  const last = [...row].filter(g => g.running || g.lastPlayed).sort((a, b) => b.running - a.running || b.lastPlayed - a.lastPlayed).slice(0, 4);
+  $("#recent").replaceChildren(...last.map(g => {
+    const b = el("button", { onclick: () => { closeCenter(); choose(row.findIndex(x => x.id === g.id)); go("home"); } }, picture(g), el("span", {}, el("small", { textContent: g.running ? "Playing now" : ago(g.lastPlayed) }), el("b", { textContent: g.name })));
+    b.dataset.nav = ""; return b;
+  }));
+  const n = outdated().length;
+  const list = [["home", "Home", () => go("home")], ["games", "Library", () => go("library")], ["find", "Search", () => toLibrary(true)], ["updates", n ? `${n} game update${n === 1 ? "" : "s"}` : ready ? "New Tandem" : "Updates", () => openSettings("updates")],
+    [settings.sounds ? "sound" : "mute", settings.sounds ? "Sounds on" : "Sounds off", null], ["cog", "Settings", () => openSettings()], ["small", "Minimise", () => post("window", { action: "minimize" })], ["power", "Quit Tandem", () => post("window", { action: "quit" })]];
+  $("#icons").replaceChildren(...list.map(([k, name, run]) => {
+    const b = el("button", { onclick: () => {
+      if (run) { closeCenter(); return run(); }
+      settings.sounds = !settings.sounds; save(); b.innerHTML = icons[settings.sounds ? "sound" : "mute"]; label(settings.sounds ? "Sounds on" : "Sounds off"); tick();
+    } });
+    const label = t => { b.append(el("span", { textContent: t })); b.setAttribute("aria-label", t); };
+    b.innerHTML = icons[k]; label(name); b.dataset.nav = "";
+    if (k === "updates" && (n || ready)) b.classList.add("some");
+    return b;
+  }));
+  $("#center").hidden = $("#scrim").hidden = false; body.classList.add("centered");
+  $("#icons button").focus(); tick(.75);
+}
+function closeCenter() { $("#center").hidden = $("#scrim").hidden = true; body.classList.remove("centered"); (centerFrom?.isConnected && centerFrom.offsetParent && centerFrom.id !== "handle" && centerFrom !== body ? centerFrom : view === "home" ? tileNow() : view === "hub" ? $("#play") : $("#grid .card"))?.focus({ preventScroll: true }); }
+
+/* ---------- Starting a game ---------- */
+let launching = 0, launchTimer;
+function startLaunch(g) {
+  const box = $("#launch"), pic = box.querySelector("img"), logo = $("#logo"), has = $("#stage").classList.contains("haslogo");
+  pic.hidden = !has; if (has) pic.src = logo.src;
+  box.querySelector("h2").textContent = g.name; box.querySelector("h2").hidden = has;
+  launching = Date.now(); box.hidden = false; body.classList.add("launching");
+  clearTimeout(launchTimer); launchTimer = setTimeout(endLaunch, 9000);
+}
+function endLaunch() { if (!launching) return; launching = 0; clearTimeout(launchTimer); $("#launch").hidden = true; body.classList.remove("launching"); }
+
+/* ---------- Opening scene ---------- */
+let booting = Date.now(), loaded = false;
+(function scene() {
+  const c = $("#boot canvas"), x = c.getContext("2d"), still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  if (still) return;
+  const W = c.width = Math.min(1920, innerWidth), H = c.height = Math.round(W * innerHeight / innerWidth), dust = Array.from({ length: 340 }, () => ({ u: Math.random(), v: (Math.random() + Math.random() + Math.random()) / 1.5 - 1, z: .3 + Math.random() ** 2 * 1.5, s: Math.random() * 6 }));
+  (function frame() {
+    if (!booting) return;
+    const t = (Date.now() - booting) / 1000, fade = Math.min(1, t / .7);
+    x.clearRect(0, 0, W, H); x.globalCompositeOperation = "lighter";
+    for (const d of dust) {
+      const u = (d.u + t * .035 * d.z) % 1, px = u * W, py = H * (.56 + .13 * Math.sin(u * 5 + t * .7) + .05 * Math.sin(u * 11 - t) + d.v * .2 * (1 + u)), r = d.z * W / 620;
+      x.globalAlpha = fade * (.35 + .65 * Math.abs(Math.sin(t * 1.3 + d.s))) * Math.sin(u * Math.PI);
+      const glow = x.createRadialGradient(px, py, 0, px, py, r * 3); glow.addColorStop(0, d.s > 4 ? "#ffe3b0" : "#bcd6ff"); glow.addColorStop(1, "transparent");
+      x.fillStyle = glow; x.fillRect(px - r * 3, py - r * 3, r * 6, r * 6);
+    }
+    requestAnimationFrame(frame);
+  })();
+})();
+function endBoot() { if (!booting || !loaded) return; booting = 0; body.classList.remove("booting"); $("#boot").classList.add("gone"); setTimeout(() => $("#boot").remove(), 900); }
 
 /* ---------- Updates ---------- */
 let updating = false, ready = "";
@@ -392,14 +498,15 @@ function drawUpdates() {
   $("#updates").classList.toggle("some", !!text);
   $("#updates").setAttribute("aria-label", text || "Updates");
 }
-function updatesMenu() {
+function updateItems() {
   const list = outdated().map(g => g.name), items = [];
   if (!problems.steam) items.push({ note: list.length ? `${list.length} Steam game${list.length === 1 ? " needs" : "s need"} an update: ${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}.` : "Your Steam games are up to date." });
   if (list.length) items.push({ text: "Update Steam games", count: list.length, do: () => updateGames("steam") });
   if (!problems.epic) items.push({ text: "Check in Epic", do: () => updateGames("epic") });
   items.push("-", ready ? { text: updating ? "Updating Tandem…" : `Update Tandem to ${ready}`, do: installUpdate } : { text: "Check for Tandem updates", do: () => checkTandem(true) });
-  menu($("#updates"), items);
+  return items;
 }
+const updatesMenu = () => menu($("#updates"), updateItems());
 async function updateGames(store) {
   if (!await post("updates", { store })) return;
   toast(store === "steam" ? "Opening Steam's downloads. Start the updates there, and the number here goes down as they finish." : "Opening your Epic library. Games with an update show an Update button.");
@@ -650,7 +757,7 @@ async function moreMods(b) {
 const keyOpen = () => !$("#keyform").hidden;
 /* ---------- Best settings ---------- */
 const tuneOpen = () => !$("#tune").hidden;
-const modal = () => draft ? $("#editor") : askOpen() ? $("#askform") : keyOpen() ? $("#keyform") : tuneOpen() ? $("#tune") : null;
+const modal = () => draft ? $("#editor") : askOpen() ? $("#askform") : keyOpen() ? $("#keyform") : tuneOpen() ? $("#tune") : centerOpen() ? $("#center") : setOpen() ? $("#setpage") : null;
 let tuning = null; // { g, plan, ask }
 const goals = [["fps", "High frame rate"], ["balanced", "Balanced"], ["looks", "Best looking"]];
 const chip = n => n.replace(/\((R|TM)\)/gi, "").replace(/^(AMD|NVIDIA|Intel)\s+/i, "").replace(/\s+(\d+-Core )?Processor.*$/i, "").replace(/\s+@.*$/, "").replace(/\s+CPU$/i, "").trim();
@@ -734,12 +841,14 @@ function move(dir) {
   body.classList.remove("mouse");
   const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!modal(), scope = menuOpen ? $("#menu") : modal() || document;
   if (tuneOpen() && (dir === "up" || dir === "down")) { const b = $("#tunebody"), was = b.scrollTop; b.scrollTop += dir === "up" ? -90 : 90; if (b.scrollTop !== was) return; }
-  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform,#tune") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
+  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform,#tune,#center,#setpage") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
   if (!all.includes(here)) return (menuOpen || editing ? all[0] : view === "home" ? tileNow() : view === "hub" ? $("#play") : view === "mods" ? $("#modback") : $("#grid .card") || all[0])?.focus({ preventScroll: true });
   const inRow = here.classList.contains("tile"), side = dir === "left" || dir === "right";
   if (inRow && side) { (dir === "left" ? here.previousElementSibling : here.nextElementSibling)?.focus({ preventScroll: true }); return; }
   if (menuOpen) { if (!side) all[(all.indexOf(here) + (dir === "down" ? 1 : all.length - 1)) % all.length].focus(); return; }
   if (inRow && dir === "down") { if (picked && !("lib" in here.dataset)) $("#play").focus(); return; }
+  if (setOpen() && dir === "left" && here.closest("#setpanel")) return $("#setlist [aria-current]").focus();
+  if (setOpen() && dir === "right" && here.closest("#setlist")) return $("#setpanel [data-nav]")?.focus();
   const a = here.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
   let best = null, cost = Infinity;
   for (const e of all) {
@@ -791,6 +900,13 @@ addEventListener("contextmenu", e => {
   gameMenu(g, spot.id === "stage" ? $("#play") : spot, e.button === 2 ? { x: e.clientX, y: e.clientY } : null);
 });
 addEventListener("pointerdown", () => body.classList.add("mouse"), true);
+// The first press during the opening scene or a launch only skips it.
+for (const kind of ["keydown", "click", "contextmenu"]) addEventListener(kind, e => {
+  if (!booting && !launching) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.repeat) return;
+  endBoot(); if (Date.now() - launching > 400) endLaunch();
+}, true);
 $("#row").addEventListener("wheel", e => {
   const now = Date.now();
   if (now - (scrolled || 0) < 110 || Math.abs(e.deltaY + e.deltaX) < 8) return;
@@ -800,7 +916,7 @@ $("#row").addEventListener("wheel", e => {
 }, { passive: true });
 let scrolled = 0;
 
-const held = {};
+const padKeys = ["left", "right", "up", "down", "ok", "no", "find", "more", "lb", "rb", "menu", "center"], held = {};
 let padKind = "";
 function hints() {
   const f = $("#hints"), menuKey = padKind === "ps" ? "Options" : "Menu";
@@ -808,13 +924,14 @@ function hints() {
   if (!padKind) return;
   const [ok, no, more] = padKind === "ps" ? ["Cross", "Circle", "Triangle"] : ["A", "B", "Y"];
   const list = view === "mods" ? [[ok, "Open"], [no, "Back"]] : view === "library" ? [[ok, "Open"], [more, "Game options"], [no, "Back"]] : [[ok, "Select"], [more, "Game options"], [no, "Back"]];
-  f.replaceChildren(...[...list, [menuKey, "Settings"]].map(([k, t]) => el("span", {}, el("b", { textContent: k }), t)));
+  f.replaceChildren(...[...list, [padKind === "ps" ? "Create" : "View", "Control centre"], [menuKey, "Settings"]].map(([k, t]) => el("span", {}, el("b", { textContent: k }), t)));
 }
 function pads() {
   const p = document.hasFocus() ? [...navigator.getGamepads()].find(p => p?.connected) : null;
-  if (p) {
+  if (p && (booting || launching)) { if (p.buttons.some(b => b.pressed)) { endBoot(); if (Date.now() - launching > 900) endLaunch(); } for (const k of padKeys) held[k] = Infinity; }
+  else if (p) {
     const b = i => !!p.buttons[i]?.pressed, [x, y] = p.axes, now = performance.now();
-    const state = { left: b(14) || x < -.55, right: b(15) || x > .55, up: b(12) || y < -.55, down: b(13) || y > .55, ok: b(0), no: b(1), find: b(2), more: b(3), lb: b(4), rb: b(5), menu: b(9) };
+    const state = { left: b(14) || x < -.55, right: b(15) || x > .55, up: b(12) || y < -.55, down: b(13) || y > .55, ok: b(0), no: b(1), find: b(2), more: b(3), lb: b(4), rb: b(5), menu: b(9), center: b(8) || b(16) };
     const kind = /054c|dualsense|dualshock|playstation|wireless controller/i.test(p.id) && !/045e|xbox/i.test(p.id) ? "ps" : "xbox";
     if (Object.values(state).some(Boolean) && padKind !== kind) { padKind = kind; hints(); }
     for (const [k, on] of Object.entries(state)) {
@@ -829,7 +946,8 @@ function pads() {
       else if (k === "no") back();
       else if (k === "more") { if (!$("#menu").hidden) closeMenu(); else if (view === "mods") return requestAnimationFrame(pads); else if (view !== "library") gameMenu(); else { const c = document.activeElement, g = games.find(g => g.id === c.dataset.id); if (g) gameMenu(g, c); } }
       else if (k === "find") { if (view === "mods") $("#mq").focus(); else toLibrary(true); }
-      else if (k === "menu") { $("#menu").hidden ? settingsMenu() : closeMenu(); }
+      else if (k === "menu") { closeMenu(); openSettings(); }
+      else if (k === "center") { closeMenu(); openCenter(); }
       else if (k === "lb" || k === "rb") { closeMenu(); go(k === "lb" ? "home" : "library"); }
     }
   } else for (const k in held) held[k] = Infinity; // buttons pressed in a game don't count here
@@ -838,8 +956,8 @@ function pads() {
 
 /* ---------- Start ---------- */
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => go(t.dataset.go));
-$("#play").onclick = play; $("#more").onclick = () => gameMenu(); $("#gear").onclick = settingsMenu; $("#back").onclick = back;
-$("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (!modal()) closeMenu(); };
+$("#play").onclick = play; $("#more").onclick = () => gameMenu(); $("#gear").onclick = () => openSettings(); $("#setback").onclick = closeSettings; $("#handle").onclick = openCenter; $("#back").onclick = back;
+$("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (centerOpen()) closeCenter(); else if (!modal()) closeMenu(); };
 $("#askform").onsubmit = e => { e.preventDefault(); const v = $("#askbox").value.trim(); if (v && answer) answer(v); else refuse("Give the folder a name first."); }; $("#askno").onclick = closeAsk;
 $("#pickme").onclick = () => { passed = []; pickForMe(); }; $("#again").onclick = pickForMe; $("#add").onclick = addGame; $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
 $("#editor").onsubmit = e => { e.preventDefault(); saveEditor(); }; $("#edcancel").onclick = closeEditor; $("#edname").oninput = drawEditor;
@@ -854,5 +972,5 @@ document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFor(
 const clock = () => { $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
 clock(); setInterval(clock, 5000); setInterval(poll, 2000);
 addEventListener("focus", () => { if (Date.now() - lastScan > 15e3) load(true).catch(() => {}); });
-get("address").then(a => { base = a; return load(false); }).then(() => { lastScan = Date.now(); body.classList.remove("booting"); go("home"); checkTandem(false); setInterval(() => checkTandem(false), 6 * 3600e3); }).catch(() => { body.classList.remove("booting"); toast("Couldn't load your library. Close Tandem and open it again."); });
+get("address").then(a => { base = a; return load(false); }).then(() => { lastScan = Date.now(); loaded = true; go("home"); setTimeout(endBoot, settings.skipIntro ? 0 : Math.max(0, 2300 - (Date.now() - booting))); checkTandem(false); setInterval(() => checkTandem(false), 6 * 3600e3); }).catch(() => { loaded = true; endBoot(); toast("Couldn't load your library. Close Tandem and open it again."); });
 requestAnimationFrame(pads);
