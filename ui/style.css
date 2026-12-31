@@ -43,8 +43,8 @@ svg.solid{fill:currentColor;stroke:none}
 #updates b:empty{display:none}
 #menu .count{min-width:1.6rem;padding:0 .45rem;border-radius:1rem;background:#2468d6;color:#fff;text-align:center;font-style:normal;font-weight:600;font-size:.95rem;line-height:1.6rem}
 #menu .head{padding-bottom:.35rem;color:#fff;font-weight:600;font-size:1.05rem}
-#patch,#mods{height:3.5rem;padding:0 1.8rem;border-radius:3.5rem;background:var(--glass);backdrop-filter:blur(16px);font-size:1.12rem;font-weight:500}
-#patch:hover,#mods:hover{background:rgba(70,82,106,.7)}
+#patch,#mods,#again{height:3.5rem;padding:0 1.8rem;border-radius:3.5rem;background:var(--glass);backdrop-filter:blur(16px);font-size:1.12rem;font-weight:500}
+#patch:hover,#mods:hover,#again:hover{background:rgba(70,82,106,.7)}
 #clock{font-size:1.3rem;font-variant-numeric:tabular-nums;margin-left:.9rem}
 [data-nav]:focus{box-shadow:0 0 0 .13rem var(--night),0 0 0 .3rem #fff}
 .mouse [data-nav]:focus:not(.tile):not(input){box-shadow:none}
@@ -92,7 +92,7 @@ svg.solid{fill:currentColor;stroke:none}
 #stage.swap>*{animation:rise .42s var(--glide) backwards}
 #stage.swap #meta{animation-delay:.04s}#stage.swap #actions{animation:none}#stage.swap #facts{animation-delay:.08s}
 @keyframes rise{from{opacity:0;transform:translateY(.7rem)}}
-.back{position:fixed!important;left:calc(var(--edge) - .8rem);top:6rem;background:var(--glass)}
+.round.back{position:fixed!important;left:calc(var(--edge) - .8rem);top:6rem;background:var(--glass)}
 
 /* Library */
 #library{position:absolute;inset:6.2rem 0 0;display:flex;flex-direction:column}
@@ -117,6 +117,22 @@ svg.solid{fill:currentColor;stroke:none}
 .card:focus .cap,.card:hover .cap{color:#fff}
 .card.away .pic img,.card.away .standin{filter:saturate(.35) brightness(.62)}
 .nothing{grid-column:1/-1;padding:5rem 0;font-size:1.25rem;color:var(--soft);text-align:center}
+
+/* Folders and picking */
+#library .bar{padding-bottom:.35rem;align-items:flex-start}
+#library #search{flex:0 0 15rem;margin-top:-.2rem}
+#library .shelf{padding-top:.25rem;padding-bottom:1rem;align-items:flex-start}
+#folders{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+#folders .chip{display:flex;align-items:center;gap:.5rem;max-width:18rem}
+#folders .chip em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folders .chip span{margin-left:0}
+#folders svg{width:1.1rem;height:1.1rem;flex:none}
+#folders .new{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+#folders .new:focus{box-shadow:0 0 0 .13rem var(--night),0 0 0 .3rem #fff}
+#folders .round{width:2.35rem;height:2.35rem;background:rgba(255,255,255,.09)}
+#why{margin-bottom:.8rem;font-size:1.12rem;color:#e6eaf2;text-shadow:0 .1rem .6rem rgba(0,0,0,.7)}
+.spinning #name{opacity:.75}
+.spinning #why,.spinning #facts,.spinning #meta{visibility:hidden}
 
 /* Mods */
 #modview{position:absolute;inset:6.2rem 0 0;display:flex;flex-direction:column}
@@ -149,14 +165,19 @@ svg.solid{fill:currentColor;stroke:none}
 .modnote button,#moremods{height:3rem;padding:0 1.7rem;border-radius:3rem;background:#fff;color:#0b0e15;font-weight:600;font-size:1.05rem}
 #moremods{grid-column:1/-1;justify-self:center;margin-top:.8rem}
 [data-view=mods] #backdrop .shade{background-color:rgba(7,9,14,.86)}
-#keyform{position:fixed;z-index:9;left:50%;top:50%;width:min(36rem,92vw);transform:translate(-50%,-50%);padding:2rem 2.2rem;border-radius:1.6rem;background:#181e2b;box-shadow:0 2rem 6rem rgba(0,0,0,.7),0 0 0 1px var(--line)}
-#keyform h2{font-weight:400;font-size:1.8rem;margin-bottom:.8rem}
-#keyform p{color:var(--soft);margin-bottom:1rem}
-#keyform label{display:block;margin:1rem 0 1.6rem;color:var(--soft);font-size:.98rem}
+#keyform,#askform{position:fixed;z-index:9;left:50%;top:50%;width:min(36rem,92vw);transform:translate(-50%,-50%);padding:2rem 2.2rem;border-radius:1.6rem;background:#181e2b;box-shadow:0 2rem 6rem rgba(0,0,0,.7),0 0 0 1px var(--line)}
+#keyform h2,#askform h2{font-weight:400;font-size:1.8rem;margin-bottom:.8rem}
+#keyform p,#askform p{color:var(--soft);margin-bottom:1rem}
+#keyform label,#askform label{display:block;margin:1rem 0 1.6rem;color:var(--soft);font-size:.98rem}
 #keyform .link{margin-top:0}
-#keyform input{display:block;width:100%;margin-top:.35rem;height:2.9rem;padding:0 1rem;border:0;border-radius:.8rem;background:rgba(255,255,255,.1);color:#fff;font:inherit;user-select:text;-webkit-user-select:text}
-#keyform input:focus{box-shadow:0 0 0 .14rem #fff!important}
-.ends #keysave{background:#fff;color:#0b0e15;font-weight:600}
+#keyform input,#askform input{display:block;width:100%;margin-top:.35rem;height:2.9rem;padding:0 1rem;border:0;border-radius:.8rem;background:rgba(255,255,255,.1);color:#fff;font:inherit;user-select:text;-webkit-user-select:text}
+#keyform input:focus,#askform input:focus{box-shadow:0 0 0 .14rem #fff!important}
+.ends #keysave,.ends #askyes{background:#fff;color:#0b0e15;font-weight:600}
+
+#askform{width:min(30rem,92vw)}
+#askform label{margin:.4rem 0 .6rem}
+#askform #askerror{color:#ffb3a8;min-height:1.4rem;margin-bottom:.6rem}
+#menu button.back{color:var(--soft)}
 
 /* Views */
 body:not([data-view=mods]) #modview,[data-view=mods] #library,[data-view=mods] #row,[data-view=mods] #stage,[data-view=home] #library,[data-view=hub] #library,[data-view=hub] #row,[data-view=library] #row,[data-view=library] #stage,[data-view=home] .back{display:none}
@@ -167,8 +188,9 @@ body:not([data-view=mods]) #modview,[data-view=mods] #library,[data-view=mods] #
 .isempty #row,.isempty #stage{display:none}
 
 /* Adding your own */
-#add{display:flex;align-items:center;gap:.5rem;margin-left:auto;color:#fff}
-#add svg{width:1.05rem;height:1.05rem}
+.do{display:flex;gap:.5rem;margin-left:auto;flex:none}
+.do .chip{display:flex;align-items:center;gap:.5rem;color:#fff}
+.do svg{width:1.05rem;height:1.05rem}
 .pic .icon{position:absolute;inset:0;margin:auto;width:46%;height:46%;object-fit:contain;filter:drop-shadow(0 .3rem .8rem rgba(0,0,0,.45))}
 .card .pic .icon{width:44%;height:auto;inset:0 0 14%}
 .hasicon .standin{color:transparent}

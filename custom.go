@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,7 +88,7 @@ func (a *app) customDir() string { return filepath.Join(filepath.Dir(a.stateFile
 func (a *app) customGames() []*Game {
 	var out []*Game
 	for _, c := range a.state.Custom {
-		g := &Game{ID: c.ID, Store: "own", Name: c.Name, Installed: true, Path: c.Path, Args: c.Args, HasCover: c.Cover != "", HasHero: c.Hero != "", Rev: c.Cover + c.Hero + c.Icon, NoMods: strings.EqualFold(baseName(c.Path), americasExe)}
+		g := &Game{ID: c.ID, Store: "own", Name: c.Name, Installed: true, Path: c.Path, Args: c.Args, HasCover: c.Cover != "", HasHero: c.Hero != "", HasIcon: c.Icon != "", Rev: c.Cover + c.Hero + c.Icon, NoMods: strings.EqualFold(baseName(c.Path), americasExe)}
 		if i := strings.LastIndexAny(c.Path, `\/`); i > 0 {
 			g.Dir = c.Path[:i]
 		}
@@ -124,29 +123,11 @@ func (a *app) saveCustom(q customEdit) (string, error) {
 	if err := os.MkdirAll(a.customDir(), 0o755); err != nil {
 		return "", errors.New("Tandem couldn't save that. Check that your drive isn't full.")
 	}
-	take := func(src string) (string, error) {
-		if src == "" {
-			return "", nil
-		}
-		st, err := os.Stat(src)
-		if err != nil {
-			return "", errors.New("That picture can't be found.")
-		}
-		if st.Size() > 30<<20 {
-			return "", errors.New("That picture is over 30 MB. Choose a smaller one.")
-		}
-		b, err := os.ReadFile(src)
-		if err != nil || !strings.HasPrefix(http.DetectContentType(b), "image/") {
-			return "", errors.New("That picture can't be opened. Try a JPG, PNG or WebP.")
-		}
-		name := randomID()
-		return name, writeAtomic(filepath.Join(a.customDir(), name), b)
-	}
-	cover, err := take(q.Cover)
+	cover, err := a.takePicture(q.Cover)
 	if err != nil {
 		return "", err
 	}
-	hero, err := take(q.Hero)
+	hero, err := a.takePicture(q.Hero)
 	if err != nil {
 		return "", err
 	}

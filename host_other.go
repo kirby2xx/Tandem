@@ -40,9 +40,17 @@ func (devHost) restore()                        { fmt.Println("restore") }
 func (devHost) fullscreen(b bool)               { fmt.Println("fullscreen", b) }
 func (devHost) seal(s string) (string, error)   { return "x" + s, nil }
 func (devHost) unseal(s string) (string, error) { return s[1:], nil }
-func (devHost) findProgram(string) string       { return os.Getenv("TANDEM_AMERICAS") }
-func (devHost) restart() error                  { fmt.Println("restart"); return nil }
-func (devHost) quit()                           { os.Exit(0) }
+func (devHost) stores() storePaths {
+	p := storePaths{riot: os.Getenv("TANDEM_RIOT")}
+	if x := os.Getenv("TANDEM_XBOX"); x != "" {
+		p.xbox = []string{x}
+		p.ubi = []ubiGame{{"5595", "Trackmania", x + "/../ubi/Trackmania"}, {"635", "Rainbow Six", os.Getenv("TANDEM_STEAM") + "/steamapps/common/Tom Clancy's Rainbow Six Siege"}, {"1", "Gone", "/nope"}}
+	}
+	return p
+}
+func (devHost) findProgram(string) string { return os.Getenv("TANDEM_AMERICAS") }
+func (devHost) restart() error            { fmt.Println("restart"); return nil }
+func (devHost) quit()                     { os.Exit(0) }
 
 func run() {
 	a := newApp(newHost(), dataDir())
@@ -57,6 +65,7 @@ func run() {
 
 func init() {
 	if u := os.Getenv("TANDEM_MODS"); u != "" { // a local stand-in for the mod sites
+		steamSearchAPI, steamItemsAPI = u+"/st/search", u+"/st/items"
 		bananaAPI, thunderAPI, nexusAPI = u+"/gb", u+"/ts", u+"/nx"
 	}
 }

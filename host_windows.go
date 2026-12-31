@@ -325,6 +325,51 @@ func (h *winHost) unseal(sealed string) (string, error) {
 	return string(takeBlob(out)), nil
 }
 
+func (h *winHost) stores() storePaths {
+	p := storePaths{riot: filepath.Join(os.Getenv("ProgramData"), "Riot Games")}
+	if mask, err := windows.GetLogicalDrives(); err == nil {
+		for i := 0; i < 26; i++ {
+			if mask&(1<<i) == 0 {
+				continue
+			}
+			drive := string(rune('A'+i)) + `:\`
+			d, _ := windows.UTF16PtrFromString(drive)
+			if windows.GetDriveType(d) != windows.DRIVE_FIXED {
+				continue
+			}
+			dir := filepath.Join(drive, "XboxGames")
+			// The Xbox app notes a different folder in .GamingRoot: "RGBX", a count, then the name.
+			if b, err := os.ReadFile(filepath.Join(drive, ".GamingRoot")); err == nil && len(b) > 10 && string(b[:4]) == "RGBX" {
+				var u []uint16
+				for j := 8; j+1 < len(b); j += 2 {
+					c := uint16(b[j]) | uint16(b[j+1])<<8
+					if c == 0 {
+						break
+					}
+					u = append(u, c)
+				}
+				if rel := windows.UTF16ToString(u); rel != "" && !strings.Contains(rel, "..") {
+					dir = filepath.Join(drive, rel)
+				}
+			}
+			if isDir(dir) {
+				p.xbox = append(p.xbox, dir)
+			}
+		}
+	}
+	const installs = `SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs`
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, installs, registry.READ); err == nil {
+		ids, _ := k.ReadSubKeyNames(-1)
+		k.Close()
+		for _, id := range ids {
+			p.ubi = append(p.ubi, ubiGame{id: id,
+				name: regString(registry.LOCAL_MACHINE, `SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Uplay Install `+id, "DisplayName"),
+				dir:  filepath.FromSlash(regString(registry.LOCAL_MACHINE, installs+`\`+id, "InstallDir"))})
+		}
+	}
+	return p
+}
+
 // findProgram looks through the lists Windows keeps of programs that have run.
 func (h *winHost) findProgram(exe string) string {
 	best, when := "", time.Time{}

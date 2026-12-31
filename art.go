@@ -19,6 +19,8 @@ type artSource struct {
 	file    string   // already on this PC
 	sharper []string // larger version, fetched quietly for next time
 	urls    []string // used when there is no local file
+	lookup  string   // the game's name, to borrow a picture from Steam's store
+	backup  string   // a plainer local picture, when nothing else turns up
 }
 
 type artCache struct {
@@ -27,6 +29,7 @@ type artCache struct {
 	locks map[string]*sync.Mutex
 	miss  map[string]time.Time
 	slots chan struct{}
+	look  *lookups
 }
 
 func newArtCache(dir string) *artCache {
@@ -39,7 +42,7 @@ func (c *artCache) path(u string) string {
 	return filepath.Join(c.dir, hex.EncodeToString(h[:]))
 }
 
-func (c *artCache) resolve(s artSource) string {
+func (c *artCache) resolve(kind string, s artSource) string {
 	for _, u := range s.sharper {
 		if p := c.path(u); exists(p) {
 			return p
@@ -61,6 +64,18 @@ func (c *artCache) resolve(s artSource) string {
 		if p, err := c.fetch(u); err == nil {
 			return p
 		}
+	}
+	if s.lookup != "" && c.look != nil {
+		u := c.look.find(s.lookup).Cover
+		if kind == "hero" {
+			u = c.look.find(s.lookup).Hero
+		}
+		if p, err := c.fetch(u); u != "" && err == nil {
+			return p
+		}
+	}
+	if s.backup != "" && exists(s.backup) {
+		return s.backup
 	}
 	return ""
 }

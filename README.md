@@ -1,6 +1,6 @@
 # Tandem
 
-One home screen for the Steam and Epic games on a Windows PC, plus any other game or app you add. Works with a mouse, keyboard or controller.
+One home screen for the Steam, Epic, Xbox, Riot and Ubisoft games on a Windows PC, plus any other game or app you add. Works with a mouse, keyboard or controller.
 
 **[Download Tandem-Setup.exe](https://github.com/kirby2xx/Tandem/raw/main/download/Tandem-Setup.exe)** and run it. Windows may warn that the publisher is unknown: choose More info, then Run anyway. Tandem checks here for new versions and can update itself from its Updates button.
 
@@ -17,6 +17,8 @@ Needs Go 1.26 or newer. Every library is in `vendor/`, including a slightly chan
     makensis -DOUT=Tandem-Setup.exe setup.nsi
 
 - `steam.go`, `epic.go`, `custom.go`: finding games
+- `stores.go`: Xbox, Riot and Ubisoft, and borrowing cover art from Steam's store by exact name
+- `folders.go`: folders and pictures the player chooses
 - `mods.go`: the mod sites. `thunderstore.json` matches Steam games to Thunderstore, from Thunderstore's public game list
 - `main.go`: the app itself
 - `host_windows.go`: the window and everything specific to Windows

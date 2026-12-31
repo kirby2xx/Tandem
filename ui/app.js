@@ -1,9 +1,9 @@
 "use strict";
 const $ = s => document.querySelector(s), body = document.body;
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const storeName = { steam: "Steam", epic: "Epic Games", own: "Added by you" };
+const storeName = { steam: "Steam", epic: "Epic Games", riot: "Riot Games", xbox: "Xbox", ubisoft: "Ubisoft", own: "Added by you" };
 
-let games = [], problems = {}, settings = {},
+let folders = [], games = [], problems = {}, settings = {},
   version = "";
 let row = [], picked = null, view = "home", filter = "installed", waiting = null, removing = null, lastScan = 0;
 
@@ -19,7 +19,7 @@ async function post(path, data = {}, onError = toast) {
   } catch { toast("Tandem stopped responding. Close it and open it again."); return false; }
 }
 async function load(scan) {
-  ({ games, problems, settings, version } = await get("library" + (scan ? "?scan=1" : "")));
+  ({ games, folders, problems, settings, version } = await get("library" + (scan ? "?scan=1" : "")));
   if (scan) lastScan = Date.now();
   draw();
 }
@@ -34,6 +34,7 @@ function ago(t) {
   if (n < 7) return n + " days ago";
   return then.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(n > 300 && { year: "numeric" }) });
 }
+const when = t => { const a = ago(t); return /^(Today|Yesterday)$/.test(a) ? a.toLowerCase() : / ago$/.test(a) ? a : "on " + a; };
 const time = m => m < 60 ? m + " min" : (m < 600 ? Math.round(m / 6) / 10 : Math.round(m / 60)).toLocaleString() + (m === 60 ? " hour" : " hours");
 
 /* ---------- Pictures ---------- */
@@ -47,7 +48,7 @@ function picture(g, lazy) {
   img.onload = () => { img.classList.add("in"); stand.style.visibility = "hidden"; };
   img.onerror = () => {
     img.remove();
-    if (g.store !== "own") return;
+    if (!g.hasIcon) return;
     const icon = el("img", { className: "icon", alt: "", draggable: false });
     icon.onload = () => { icon.classList.add("in"); box.classList.add("hasicon"); };
     icon.onerror = () => icon.remove();
@@ -90,7 +91,7 @@ function draw() {
   picked = (picked && games.find(g => g.id === picked.id)) || row[0] || null;
   if (modGame) modGame = games.find(g => g.id === modGame.id) || modGame;
   if (view === "home" && picked && !row.some(g => g.id === picked.id)) picked = row[0] || null;
-  drawRow(); drawStage(false); drawFilters(); drawGrid(); drawUpdates();
+  drawRow(); drawStage(false); drawFilters(); drawFolders(); drawGrid(); drawUpdates();
 }
 function drawEmpty() {
   const both = problems.steam && problems.epic, box = $("#empty");
@@ -181,6 +182,7 @@ function drawStage(fresh) {
   p.firstChild.textContent = g.running ? "Playing now" : wait ? "Starting…" : g.installed ? "Play" : "Install";
   const patch = $("#patch"), had = patch === document.activeElement;
   $("#mods").hidden = !!g.noMods;
+  $("#why").hidden = $("#again").hidden = chosen !== g.id || view !== "hub";
   patch.hidden = !(g.installed && g.updatePending) || g.running;
   if (patch.hidden && had) p.focus();
   const facts = [];
@@ -193,32 +195,54 @@ function drawStage(fresh) {
 const tests = {
   installed: ["Installed", g => !g.hidden && g.installed], all: ["All games", g => !g.hidden],
   steam: ["Steam", g => !g.hidden && g.store === "steam"], epic: ["Epic Games", g => !g.hidden && g.store === "epic"],
+  riot: ["Riot Games", g => !g.hidden && g.store === "riot"], xbox: ["Xbox", g => !g.hidden && g.store === "xbox"], ubisoft: ["Ubisoft", g => !g.hidden && g.store === "ubisoft"],
   own: ["Added by you", g => !g.hidden && g.store === "own"],
   hidden: ["Hidden", g => g.hidden],
 };
 function drawFilters() {
   const had = document.activeElement?.dataset?.filter;
-  const optional = k => k === "hidden" || k === "own";
-  if (optional(filter) && !games.some(tests[filter][1])) filter = "installed";
+  const optional = k => !["installed", "all", "steam", "epic"].includes(k);
+  if (inFolder() ? !folderNow() : optional(filter) && !games.some(tests[filter][1])) filter = "installed";
   $("#filters").replaceChildren(...Object.entries(tests).filter(([k, t]) => !optional(k) || games.some(t[1])).map(([k, [name, t]]) => {
-    const b = el("button", { className: "chip", onclick: () => { filter = k; drawFilters(); drawGrid(); $("#grid").scrollTop = 0; tick(); } }, name, el("span", { textContent: games.filter(t).length }));
+    const b = el("button", { className: "chip", onclick: () => showOnly(k) }, name, el("span", { textContent: games.filter(t).length }));
     b.dataset.nav = ""; b.dataset.filter = k; b.setAttribute("aria-pressed", k === filter);
     return b;
   }));
   if (had) $(`[data-filter=${had}]`)?.focus();
 }
+const inFolder = () => filter.startsWith("f:"), folderNow = () => folders.find(f => "f:" + f.id === filter);
+const matches = g => inFolder() ? !g.hidden && !!folderNow()?.games.includes(g.id) : tests[filter][1](g);
+function showOnly(k) { filter = k; drawFilters(); drawFolders(); drawGrid(); $("#grid").scrollTop = 0; tick(); }
+const dots = '<svg viewBox="0 0 24 24" class="solid"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';
+function drawFolders() {
+  const had = document.activeElement?.dataset?.folder;
+  const list = folders.flatMap(f => {
+    const on = "f:" + f.id === filter, b = el("button", { className: "chip", title: f.name, onclick: () => showOnly(on ? "installed" : "f:" + f.id) });
+    b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3.500 7a2 2 0 0 1 2-2h4l2.200 2.500h6.800a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>';
+    b.append(el("em", { textContent: f.name }), el("span", { textContent: games.filter(g => !g.hidden && f.games.includes(g.id)).length }));
+    b.dataset.nav = ""; b.dataset.folder = f.id; b.setAttribute("aria-pressed", on);
+    if (!on) return [b];
+    const m = el("button", { className: "round", onclick: () => folderMenu(f, m) });
+    m.innerHTML = dots; m.dataset.nav = ""; m.dataset.folder = f.id + "-menu"; m.setAttribute("aria-label", `Options for ${f.name}`);
+    return [b, m];
+  });
+  const add = el("button", { className: "chip new", textContent: folders.length ? "New folder" : "Make a folder", onclick: () => newFolder() });
+  add.dataset.nav = ""; add.dataset.folder = "new";
+  $("#folders").replaceChildren(...list, add);
+  if (had) (document.querySelector(`[data-folder="${had}"]`) || add).focus();
+}
 let gridKey = "";
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f™®©'’:.,-]/g, "").toLowerCase();
 function drawGrid() {
   const words = plain($("#q").value).split(/\s+/).filter(Boolean);
-  const list = games.filter(g => tests[filter][1](g) && words.every(w => plain(g.name).includes(w)));
+  const list = games.filter(g => matches(g) && words.every(w => plain(g.name).includes(w)));
   const key = JSON.stringify(list.map(g => [g.id, g.name, g.rev, g.running, g.installed]));
   if (key === gridKey && list.length) return;
   gridKey = key;
   const grid = $("#grid"), had = grid.contains(document.activeElement) && document.activeElement.dataset.id;
   if (!list.length) {
-    const text = words.length ? `Nothing ${filter === "all" ? "" : "under " + tests[filter][0] + " "}matches “${$("#q").value.trim()}”.`
-      : filter === "epic" && problems.epic ? "The Epic Games Launcher isn't on this PC." : filter === "steam" && problems.steam ? "Steam isn't on this PC." : "No games here yet.";
+    const text = words.length ? `Nothing ${filter === "all" ? "" : inFolder() ? `in ${folderNow().name} ` : "under " + tests[filter][0] + " "}matches “${$("#q").value.trim()}”.`
+      : inFolder() ? "This folder is empty. Right-click any game and choose Folders to add it." : filter === "epic" && problems.epic ? "The Epic Games Launcher isn't on this PC." : filter === "steam" && problems.steam ? "Steam isn't on this PC." : "No games here yet.";
     grid.replaceChildren(el("p", { className: "nothing", textContent: text }));
     return;
   }
@@ -249,13 +273,14 @@ function go(where, focus = true) {
   hints();
 }
 const tileNow = () => $("#track .tile.on") || $("#track .tile");
-function open(id) { picked = games.find(g => g.id === id); drawStage(true); go("hub"); tick(1.3); }
+function open(id) { chosen = ""; picked = games.find(g => g.id === id); drawStage(true); go("hub"); tick(1.3); }
 function back() {
   if (draft) return closeEditor();
   if (keyOpen()) return closeKey();
+  if (askOpen()) return closeAsk();
   if (!$("#menu").hidden) return closeMenu();
   if (view === "mods") { if ($("#mq").value) { $("#mq").value = ""; return loadMods(); } go(modFrom); $("#mods").focus({ preventScroll: true }); return; }
-  if (view === "hub") return go("library");
+  if (view === "hub") { chosen = ""; return go("library"); }
   if (view === "library") { if ($("#q").value) { $("#q").value = ""; return drawGrid(); } return go("home"); }
   tileNow()?.focus({ preventScroll: true });
 }
@@ -274,7 +299,7 @@ async function uninstall(g) {
   const r = await post("uninstall", { id: g.id });
   if (!r) return;
   removing = { id: g.id, name: g.name, until: Date.now() + 15 * 60e3 };
-  toast(r.how === "prompt" ? `${storeName[g.store]} will ask you to confirm.` : `In your Epic library, choose the three dots next to ${g.name}, then Uninstall.`);
+  toast(r.how === "settings" ? `Find ${g.name} in this list, choose its three dots, then Uninstall.` : r.how === "prompt" ? `${storeName[g.store]} will ask you to confirm.` : `In your Epic library, choose the three dots next to ${g.name}, then Uninstall.`);
 }
 async function checkRemoved() {
   if (Date.now() > removing.until) { removing = null; return; }
@@ -335,6 +360,8 @@ function gameMenu(g = picked, from = $("#more"), at = null) {
   if (g.installed && g.updatePending) items.push({ text: "Update game", do: () => updateGames("steam") });
   if (g.installed && !g.hidden) items.push(g.pinned ? { text: "Unpin", do: () => mark(g, { pinned: false }, `${g.name} unpinned.`) } : { text: "Pin to the front", do: () => mark(g, { pinned: true }, `${g.name} pinned to the front.`) });
   if (!g.noMods) items.push({ text: "Mods", do: () => openMods(g) });
+  items.push({ text: "Folders", do: () => folderPicker(g, from, at) });
+  if (g.store !== "own") items.push({ text: "Change pictures", do: () => picturesMenu(g, from, at) });
   if (g.installed) items.push({ text: "Open game folder", do: () => post("folder", { id: g.id }) });
   items.push(g.hidden ? { text: "Show in library", do: () => mark(g, { hidden: false }, `${g.name} is back in your library.`) }
     : { text: "Hide this game", do: () => mark(g, { hidden: true, pinned: false }, `${g.name} hidden. Find it under Library, Hidden.`) });
@@ -449,6 +476,71 @@ async function forget(g) {
   await load(false);
   toast(`${g.name} removed from Tandem. The program itself is still on your PC.`);
   (view === "home" ? tileNow() : $("#grid .card") || $(".chip"))?.focus({ preventScroll: true });
+}
+
+/* ---------- Folders ---------- */
+let answer = null;
+const askOpen = () => !$("#askform").hidden;
+function ask(title, value, yes, run) {
+  opener = document.activeElement;
+  answer = run;
+  $("#asktitle").textContent = title; $("#askbox").value = value; $("#askyes").textContent = yes; $("#askerror").textContent = "";
+  $("#toast").classList.remove("on");
+  $("#askform").hidden = $("#scrim").hidden = false; body.classList.add("editing");
+  $("#askbox").focus(); $("#askbox").select();
+}
+function closeAsk() { $("#askform").hidden = $("#scrim").hidden = true; body.classList.remove("editing"); answer = null; (opener?.isConnected && opener.offsetParent ? opener : view === "home" ? tileNow() : $("#folders .chip"))?.focus({ preventScroll: true }); }
+const refuse = t => { $("#askerror").textContent = t; };
+function newFolder(g) {
+  ask(g ? `New folder for ${g.name}` : "New folder", "", "Create", async name => {
+    const r = await post("group", { name, game: g?.id || "" }, refuse);
+    if (!r) return;
+    await load(false); closeAsk();
+    if (view === "library" && !g) showOnly("f:" + r.id);
+    toast(g ? `${g.name} is in ${name}.` : `${name} is ready. Right-click any game and choose Folders to add it.`);
+  });
+}
+function folderMenu(f, from, at) {
+  menu(from, [{ note: f.name, head: true },
+    { text: "Rename", do: () => ask("Rename folder", f.name, "Save", async name => { if (await post("group", { id: f.id, name }, refuse)) { await load(false); closeAsk(); } }) },
+    { text: "Delete folder", do: async () => { if (await post("group", { id: f.id, remove: true })) { await load(false); toast(`${f.name} deleted. The games in it are still in your library.`); } } }], at);
+}
+function folderPicker(g, from, at) {
+  menu(from, [{ note: `Folders for ${g.name}`, head: true },
+    ...folders.map(f => ({ text: f.name, on: f.games.includes(g.id), do: async on => { await post("ingroup", { group: f.id, id: g.id, in: on }); await load(false); } })),
+    ...(folders.length ? ["-"] : []), { text: "New folder", do: () => newFolder(g) }], at);
+}
+
+/* ---------- Your own pictures ---------- */
+function picturesMenu(g, from, at) {
+  const set = async kind => {
+    const p = await post("pick", { kind: "picture" });
+    if (p && p.path && await post("pictures", { id: g.id, [kind]: p.path })) { await load(false); toast("Picture changed."); }
+  };
+  menu(from, [{ note: `Pictures for ${g.name}`, head: true }, { text: "Choose cover", do: () => set("cover") }, { text: "Choose background", do: () => set("hero") },
+    ...(g.ownPictures ? ["-", { text: "Use the original pictures", do: async () => { if (await post("pictures", { id: g.id, clear: true })) { await load(false); toast("Original pictures are back."); } } }] : [])], at);
+}
+
+/* ---------- Pick for me ---------- */
+let chosen = "", passed = [], spin = 0;
+function pickForMe() {
+  // Chooses from whatever the Library is showing, favouring games you haven't touched.
+  let pool = games.filter(g => matches(g) && !g.noMods && !g.hidden);
+  if (!pool.length) return toast("There's nothing here to pick from.");
+  if (pool.length > 1) { const rest = pool.filter(g => !passed.includes(g.id)); if (rest.length) pool = rest; else { const last = passed.at(-1); passed = []; pool = pool.filter(g => g.id !== last); } }
+  const fresh = pool.filter(g => !g.lastPlayed && !g.minutes);
+  const from = fresh.length ? fresh : [...pool].sort((a, b) => a.lastPlayed - b.lastPlayed).slice(0, Math.max(1, Math.ceil(pool.length / 2)));
+  const g = from[Math.floor(Math.random() * from.length)];
+  passed.push(g.id);
+  $("#why").textContent = !g.lastPlayed && !g.minutes ? "Picked for you. You haven't played this yet." : `Picked for you. You last played this ${when(g.lastPlayed)}.`;
+  const names = games.filter(matches).map(x => x.name), run = ++spin;
+  const land = () => { if (run !== spin) return; body.classList.remove("spinning"); picked = g; chosen = g.id; drawStage(true); $("#play").focus({ preventScroll: true }); chime(); };
+  picked = g; chosen = g.id;
+  if (view !== "hub") go("hub");
+  if (names.length < 3 || matchMedia("(prefers-reduced-motion: reduce)").matches) return land();
+  body.classList.add("spinning"); $("#stage").classList.remove("haslogo"); $("#logo").hidden = true; delete $("#logo").dataset.src;
+  let step = 0;
+  (function turn() { if (run !== spin) return; if (step++ > 9) return land(); $("#stage").classList.remove("haslogo"); $("#logo").hidden = true; $("#name").textContent = names[Math.floor(Math.random() * names.length)]; tick(.8 + step / 20); setTimeout(turn, 45 + step * 11); })();
 }
 
 /* ---------- Mods ---------- */
@@ -584,8 +676,8 @@ const chime = () => sound(() => { note(392, 0, .5, .04); note(587, .08, .6, .04)
 /* ---------- Arrow keys and controller ---------- */
 function move(dir) {
   body.classList.remove("mouse");
-  const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!draft || keyOpen(), scope = menuOpen ? $("#menu") : keyOpen() ? $("#keyform") : editing ? $("#editor") : document;
-  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
+  const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!draft || keyOpen() || askOpen(), scope = menuOpen ? $("#menu") : askOpen() ? $("#askform") : keyOpen() ? $("#keyform") : editing ? $("#editor") : document;
+  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
   if (!all.includes(here)) return (menuOpen || editing ? all[0] : view === "home" ? tileNow() : view === "hub" ? $("#play") : view === "mods" ? $("#modback") : $("#grid .card") || all[0])?.focus({ preventScroll: true });
   const inRow = here.classList.contains("tile"), side = dir === "left" || dir === "right";
   if (inRow && side) { (dir === "left" ? here.previousElementSibling : here.nextElementSibling)?.focus({ preventScroll: true }); return; }
@@ -611,8 +703,8 @@ function press() { const e = document.activeElement; if (e.classList.contains("t
 function toLibrary(search) { if (view !== "library") go("library"); if (search) { $("#q").focus(); $("#q").select(); } }
 
 addEventListener("keydown", e => {
-  if (draft || keyOpen()) {
-    if (e.key === "Tab") { const f = [...(draft ? $("#editor") : $("#keyform")).querySelectorAll("[data-nav]")].filter(x => x.offsetParent), i = f.indexOf(document.activeElement); e.preventDefault(); body.classList.remove("mouse"); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); return; }
+  if (draft || keyOpen() || askOpen()) {
+    if (e.key === "Tab") { const f = [...(draft ? $("#editor") : askOpen() ? $("#askform") : $("#keyform")).querySelectorAll("[data-nav]")].filter(x => x.offsetParent), i = f.indexOf(document.activeElement); e.preventDefault(); body.classList.remove("mouse"); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); return; }
     if (e.key === "F5" || e.key === "F11" || (e.ctrlKey && "rf".includes(e.key.toLowerCase()))) return e.preventDefault();
     if (!/^Arrow(Up|Down|Left|Right)$|^Escape$/.test(e.key)) return;
   }
@@ -630,8 +722,10 @@ addEventListener("keydown", e => {
 addEventListener("contextmenu", e => {
   if (e.target.matches?.("input")) return;
   e.preventDefault();
-  if (draft || keyOpen()) return;
+  if (draft || keyOpen() || askOpen()) return;
   closeMenu();
+  const shelf = e.target.closest?.("[data-folder]"), f = shelf && folders.find(f => f.id === shelf.dataset.folder);
+  if (f) return folderMenu(f, shelf, { x: e.clientX, y: e.clientY });
   const spot = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest(".tile,.card,#stage")).find(Boolean) || e.target.closest?.(".tile,.card,#stage");
   if (!spot || "lib" in spot.dataset) return;
   const g = spot.id === "stage" ? picked : spot.classList.contains("card") ? games.find(g => g.id === spot.dataset.id) : row[[...$("#track").children].indexOf(spot)];
@@ -674,7 +768,7 @@ function pads() {
       body.classList.remove("mouse");
       if (arrow) move(k);
       else if (k === "ok") press();
-      else if ((draft || keyOpen()) && k !== "no") continue;
+      else if ((draft || keyOpen() || askOpen()) && k !== "no") continue;
       else if (k === "no") back();
       else if (k === "more") { if (!$("#menu").hidden) closeMenu(); else if (view === "mods") return requestAnimationFrame(pads); else if (view !== "library") gameMenu(); else { const c = document.activeElement, g = games.find(g => g.id === c.dataset.id); if (g) gameMenu(g, c); } }
       else if (k === "find") { if (view === "mods") $("#mq").focus(); else toLibrary(true); }
@@ -688,7 +782,9 @@ function pads() {
 /* ---------- Start ---------- */
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => go(t.dataset.go));
 $("#play").onclick = play; $("#more").onclick = () => gameMenu(); $("#gear").onclick = settingsMenu; $("#back").onclick = back;
-$("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (!draft && !keyOpen()) closeMenu(); }; $("#add").onclick = addGame; $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
+$("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (!draft && !keyOpen() && !askOpen()) closeMenu(); };
+$("#askform").onsubmit = e => { e.preventDefault(); const v = $("#askbox").value.trim(); if (v && answer) answer(v); else refuse("Give the folder a name first."); }; $("#askno").onclick = closeAsk;
+$("#pickme").onclick = () => { passed = []; pickForMe(); }; $("#again").onclick = pickForMe; $("#add").onclick = addGame; $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
 $("#editor").onsubmit = e => { e.preventDefault(); saveEditor(); }; $("#edcancel").onclick = closeEditor; $("#edname").oninput = drawEditor;
 $("#mods").onclick = () => openMods(picked); $("#modback").onclick = () => { $("#mq").value = ""; back(); };
 let typingMods; $("#mq").oninput = () => { clearTimeout(typingMods); typingMods = setTimeout(loadMods, 450); };

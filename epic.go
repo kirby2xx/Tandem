@@ -209,8 +209,8 @@ func epicArt(g *Game, c epicCatalogItem) {
 		return u
 	}
 	g.art = map[string]artSource{
-		"cover": {urls: find("?w=600&h=800&resize=1", "DieselGameBoxTall", "OfferImageTall", "DieselStoreFrontTall", "Thumbnail")},
-		"hero":  {urls: find("?w=2560&h=1440&resize=1", "DieselGameBox", "OfferImageWide", "DieselStoreFrontWide", "Featured")},
+		"cover": {urls: find("?w=600&h=800&resize=1", "DieselGameBoxTall", "OfferImageTall", "DieselStoreFrontTall", "Thumbnail"), lookup: g.Name},
+		"hero":  {urls: find("?w=2560&h=1440&resize=1", "DieselGameBox", "OfferImageWide", "DieselStoreFrontWide", "Featured"), lookup: g.Name},
 		"logo":  {urls: find("", "DieselGameBoxLogo")},
 	}
 }

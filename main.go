@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.3.0"
+var appVersion = "1.4.0"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -41,6 +41,8 @@ type Game struct {
 	Running       bool   `json:"running"`
 	Workshop      bool   `json:"workshop"`
 	NoMods        bool   `json:"noMods,omitempty"`
+	HasIcon       bool   `json:"hasIcon,omitempty"`
+	OwnPictures   bool   `json:"ownPictures,omitempty"`
 
 	// Only for games and apps added by hand.
 	Path     string `json:"path,omitempty"`
@@ -49,8 +51,9 @@ type Game struct {
 	HasHero  bool   `json:"hasHero,omitempty"`
 	Rev      string `json:"rev,omitempty"`
 
-	launch string
-	art    map[string]artSource
+	launch  string
+	exeHint string // part of the path its program may also run from
+	art     map[string]artSource
 }
 
 type Settings struct {
@@ -70,6 +73,8 @@ type State struct {
 	Tracked  map[string]*epicPlay `json:"epic"`               // play time Tandem measures itself
 	Americas bool                 `json:"americas"`           // Americas Launcher has been offered once
 	NexusKey string               `json:"nexusKey,omitempty"` // encrypted by Windows for this account
+	Folders  []*Folder            `json:"folders"`
+	Pictures map[string]pictures  `json:"pictures"`
 	Custom   []*Custom            `json:"custom"`
 	Settings Settings             `json:"settings"`
 }
@@ -89,6 +94,7 @@ type host interface {
 	quit()
 	seal(secret string) (string, error) // encrypt for this Windows account
 	unseal(sealed string) (string, error)
+	stores() storePaths
 	findProgram(exe string) string // where Windows last saw it run from
 	restart() error
 }
@@ -128,6 +134,10 @@ func newApp(h host, dataDir string) *app {
 	if a.state.Hidden == nil {
 		a.state.Hidden = map[string]bool{}
 	}
+	if a.state.Pictures == nil {
+		a.state.Pictures = map[string]pictures{}
+	}
+	a.art.look = newLookups(filepath.Join(dataDir, "lookups.json"))
 	if a.state.Tracked == nil {
 		a.state.Tracked = map[string]*epicPlay{}
 	}
@@ -164,12 +174,15 @@ func (a *app) scan() {
 	a.addAmericas()
 	steam, serr := scanSteam(a.h.steamRoot())
 	epic, eerr := scanEpic(a.h.epicData())
+	bought := append(steam, epic...)
+	others := a.scanOthers(bought)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.games = map[string]*Game{}
-	for _, g := range append(append(steam, epic...), a.customGames()...) {
+	for _, g := range append(append(bought, others...), a.customGames()...) {
 		a.games[g.ID] = g
 	}
+	a.applyPictures()
 	a.problems = map[string]string{}
 	note := func(store, where string, err error) {
 		if where == "" || errors.Is(err, fs.ErrNotExist) {
@@ -187,12 +200,18 @@ type libraryView struct {
 	Problems map[string]string `json:"problems"`
 	Settings Settings          `json:"settings"`
 	Version  string            `json:"version"`
+	Folders  []*Folder         `json:"folders"`
 }
 
 func (a *app) view() libraryView {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	v := libraryView{Games: []Game{}, Problems: a.problems, Settings: a.state.Settings, Version: appVersion}
+	v := libraryView{Games: []Game{}, Problems: a.problems, Settings: a.state.Settings, Version: appVersion, Folders: []*Folder{}}
+	for _, f := range a.state.Folders {
+		c := *f
+		c.Games = append([]string{}, f.Games...)
+		v.Folders = append(v.Folders, &c)
+	}
 	for _, g := range a.games {
 		c := *g
 		c.Pinned, c.Hidden, c.Running = a.state.Pinned[g.ID], a.state.Hidden[g.ID], a.running[g.ID]
@@ -229,6 +248,27 @@ func (a *app) play(id string) error {
 		if err := a.h.start(g.Path, g.Args); err != nil {
 			log.Println("start:", err)
 			return fmt.Errorf("Windows couldn't start %s.", g.Name)
+		}
+		a.mu.Lock()
+		a.launched[id] = time.Now()
+		a.track(id).Last = time.Now().Unix()
+		a.save()
+		a.mu.Unlock()
+		return nil
+	}
+	if g.Store == "riot" || g.Store == "xbox" || g.Store == "ubisoft" {
+		var err error
+		switch g.Store {
+		case "riot":
+			err = a.h.start(g.launch, g.Args)
+		case "xbox":
+			err = a.h.start("explorer.exe", g.launch)
+		default:
+			err = a.h.open(g.launch)
+		}
+		if err != nil {
+			log.Println("launch:", err)
+			return fmt.Errorf("Windows couldn't start %s. Try opening it once from its own launcher.", g.Name)
 		}
 		a.mu.Lock()
 		a.launched[id] = time.Now()
@@ -290,6 +330,18 @@ func (a *app) uninstall(id string) (string, error) {
 		}
 		return "prompt", nil
 	}
+	if g.Store == "ubisoft" {
+		if a.h.open("uplay://uninstall/"+strings.TrimPrefix(id, "ubisoft:")) != nil {
+			return "", errors.New("Couldn't open Ubisoft Connect. Check that it's installed, then try again.")
+		}
+		return "prompt", nil
+	}
+	if g.Store == "riot" || g.Store == "xbox" {
+		if a.h.open("ms-settings:appsfeatures") != nil {
+			return "", errors.New("Couldn't open Windows Settings.")
+		}
+		return "settings", nil
+	}
 	if a.h.epicUninstall(g.Name, g.Dir) {
 		return "prompt", nil
 	}
@@ -345,6 +397,16 @@ func (a *app) storeStamp() string {
 	if data := a.h.epicData(); data != "" {
 		note(filepath.Join(data, "Manifests", "*.item"))
 	}
+	p := a.h.stores()
+	if p.riot != "" {
+		note(filepath.Join(p.riot, "Metadata", "*", "*.product_settings.yaml"))
+	}
+	for _, x := range p.xbox {
+		note(filepath.Join(x, "*", "Content", "MicrosoftGame.Config"))
+	}
+	for _, u := range p.ubi {
+		b.WriteString(u.id + u.dir + "\n")
+	}
 	return b.String()
 }
 
@@ -381,7 +443,7 @@ func (a *app) tick(procs []string, elapsed time.Duration) {
 	now := map[string]bool{}
 	for _, exe := range procs {
 		for id, g := range a.games {
-			if g.Store != "own" && g.Installed && !now[id] && inside(exe, g.Dir) {
+			if g.Store != "own" && g.Installed && !now[id] && (inside(exe, g.Dir) || (g.exeHint != "" && strings.Contains(strings.ToLower(exe), g.exeHint))) {
 				now[id] = true
 			}
 		}
@@ -668,7 +730,7 @@ func (a *app) serve() (string, error) {
 		g := a.games[r.PathValue("id")]
 		a.mu.Unlock()
 		if g != nil {
-			if p := a.art.resolve(g.art[r.PathValue("kind")]); p != "" {
+			if p := a.art.resolve(r.PathValue("kind"), g.art[r.PathValue("kind")]); p != "" {
 				b, err := os.ReadFile(p)
 				if err == nil {
 					w.Header().Set("Content-Type", http.DetectContentType(b))
@@ -680,6 +742,7 @@ func (a *app) serve() (string, error) {
 		}
 		http.NotFound(w, r)
 	})
+	a.folderRoutes(m, read, reply, result)
 	a.modRoutes(m, read, reply, result)
 	m.Handle("GET /", files)
 
