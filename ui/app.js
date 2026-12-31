@@ -270,8 +270,6 @@ async function uninstall(g) {
   if (!r) return;
   removing = { id: g.id, name: g.name, until: Date.now() + 15 * 60e3 };
   toast(r.how === "prompt" ? `${storeName[g.store]} will ask you to confirm.` : `In your Epic library, choose the three dots next to ${g.name}, then Uninstall.`);
-  // Step out of the way so the store's window isn't hidden behind full screen.
-  setTimeout(() => post("window", { action: "minimize" }), r.how === "prompt" ? 1200 : 3500);
 }
 async function checkRemoved() {
   if (Date.now() > removing.until) { removing = null; return; }
@@ -283,14 +281,14 @@ async function checkRemoved() {
   if (view === "hub" && picked?.id !== id) go("library");
   else if (view === "home" && document.activeElement === body) tileNow()?.focus({ preventScroll: true });
 }
-let runningKey = "[]", polling = false;
+let runningKey = "[]", storeRev = 0, polling = false;
 async function poll() {
   if (polling) return;
   polling = true;
   try {
     if (removing) await checkRemoved();
-    const key = JSON.stringify(await get("running"));
-    if (key !== runningKey) { runningKey = key; await load(false); }
+    const now = await get("running"), key = JSON.stringify(now.ids);
+    if (key !== runningKey || now.rev !== storeRev) { runningKey = key; storeRev = now.rev; await load(false); }
     if (waiting && (JSON.parse(key).includes(waiting.id) || Date.now() > waiting.until)) { waiting = null; drawStage(false); }
   } catch { /* shutting down */ }
   polling = false;
@@ -301,36 +299,42 @@ async function rescan() {
 
 /* ---------- Menus ---------- */
 let opener = null;
-function menu(from, items) {
+function menu(from, items, at) {
   opener = from; $("#toast").classList.remove("on");
   const m = $("#menu");
   m.replaceChildren(...items.map(i => {
     if (i === "-") return el("hr");
-    if (i.note) return el("p", { textContent: i.note });
+    if (i.note) return el("p", { textContent: i.note, className: i.head ? "head" : "" });
     const b = el("button", { onclick: async () => { if ("on" in i) { i.on = !i.on; b.setAttribute("aria-checked", i.on); tick(); i.do(i.on); } else { closeMenu(); i.do(); } } }, i.text);
     b.dataset.nav = ""; b.setAttribute("role", "on" in i ? "menuitemcheckbox" : "menuitem");
+    if (i.count) b.append(el("i", { className: "count", textContent: i.count }));
     if ("on" in i) { b.setAttribute("aria-checked", i.on); b.append(el("i", { className: "switch" })); }
     return b;
   }));
   m.hidden = $("#scrim").hidden = false;
-  const r = from.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, pad = 12;
-  m.style.left = Math.max(pad, Math.min(innerWidth - w - pad, r.left > innerWidth / 2 ? r.right - w : r.left)) + "px";
+  const r = at ? { left: at.x, right: at.x, top: at.y, bottom: at.y - 6 } : from.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, pad = 12;
+  m.style.left = Math.max(pad, Math.min(innerWidth - w - pad, !at && r.left > innerWidth / 2 ? r.right - w : r.left)) + "px";
   m.style.top = (r.bottom + h + pad * 2 < innerHeight ? r.bottom + pad : Math.max(pad, r.top - h - pad)) + "px";
   m.querySelector("button")?.focus();
 }
 function closeMenu() { if ($("#menu").hidden) return; $("#menu").hidden = $("#scrim").hidden = true; opener?.focus({ preventScroll: true }); }
 async function mark(g, change, said) { if (await post("mark", { id: g.id, ...change })) { await load(false); toast(said); if (view === "home") tileNow()?.focus({ preventScroll: true }); } }
-function gameMenu() {
-  const g = picked;
+function gameMenu(g = picked, from = $("#more"), at = null) {
   if (!g) return;
   const items = [];
+  if (from !== $("#more")) {
+    items.push({ note: g.name, head: true });
+    if (!g.running) items.push({ text: g.installed ? "Play" : "Install", do: () => { if (view === "library") open(g.id); else picked = g; play(); } });
+  }
+  if (g.installed && g.store === "steam") items.push(g.updatePending ? { text: "Update game", do: () => updateGames("steam") } : { note: "No update needed" });
+  if (g.installed && g.store === "epic") items.push({ text: "Update game", do: () => updateGames("epic") });
   if (g.installed && !g.hidden) items.push(g.pinned ? { text: "Unpin", do: () => mark(g, { pinned: false }, `${g.name} unpinned.`) } : { text: "Pin to the front", do: () => mark(g, { pinned: true }, `${g.name} pinned to the front.`) });
   if (g.installed) items.push({ text: "Open game folder", do: () => post("folder", { id: g.id }) });
   items.push(g.hidden ? { text: "Show in library", do: () => mark(g, { hidden: false }, `${g.name} is back in your library.`) }
     : { text: "Hide this game", do: () => mark(g, { hidden: true, pinned: false }, `${g.name} hidden. Find it under Library, Hidden.`) });
   if (g.store === "own") items.push("-", { text: "Edit details", do: () => editor(g) }, { text: "Remove from Tandem", do: () => forget(g) });
-  else if (g.installed) items.push("-", { text: "Uninstall", do: () => uninstall(g) });
-  menu($("#more"), items);
+  else if (g.installed) items.push("-", { text: "Uninstall game", do: () => uninstall(g) });
+  menu(from, items, at);
 }
 const save = () => post("settings", settings);
 function settingsMenu() {
@@ -348,21 +352,22 @@ function settingsMenu() {
 let updating = false, ready = "";
 const outdated = () => shown().filter(g => g.installed && g.updatePending);
 function drawUpdates() {
-  const n = outdated().length + (ready ? 1 : 0), badge = $("#updates b");
-  badge.hidden = !n; badge.textContent = n;
-  $("#updates").setAttribute("aria-label", n ? `Updates, ${n} waiting` : "Updates");
+  // The number is games only. A new Tandem is named, so it can't be mistaken for one.
+  const n = outdated().length, text = n ? `${n} game update${n === 1 ? "" : "s"}` : ready ? "New Tandem" : "";
+  $("#updates b").textContent = text;
+  $("#updates").classList.toggle("some", !!text);
+  $("#updates").setAttribute("aria-label", text || "Updates");
 }
 function updatesMenu() {
   const list = outdated().map(g => g.name), items = [];
-  if (!problems.steam) items.push({ note: list.length ? `Waiting in Steam: ${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}.` : "Your Steam games are up to date." }, { text: "Update Steam games", do: () => updateGames("steam") });
+  if (!problems.steam) items.push({ note: list.length ? `${list.length} Steam game${list.length === 1 ? " needs" : "s need"} an update: ${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}.` : "Your Steam games are up to date." }, { text: "Update Steam games", count: list.length, do: () => updateGames("steam") });
   if (!problems.epic) items.push({ text: "Update Epic games", do: () => updateGames("epic") });
   items.push("-", ready ? { text: updating ? "Updating Tandem…" : `Update Tandem to ${ready}`, do: installUpdate } : { text: "Check for Tandem updates", do: () => checkTandem(true) });
   menu($("#updates"), items);
 }
 async function updateGames(store) {
   if (!await post("updates", { store })) return;
-  toast(store === "steam" ? "Opening Steam's downloads. Start or queue the updates there." : "Opening your Epic library. Games with an update show an Update button.");
-  setTimeout(() => post("window", { action: "minimize" }), 2600);
+  toast(store === "steam" ? "Opening Steam's downloads. Start the updates there, and the number here goes down as they finish." : "Opening your Epic library. Games with an update show an Update button.");
 }
 async function checkTandem(asked) {
   if (updating) return;
@@ -499,6 +504,18 @@ addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.classList?.contains("tile") && !("lib" in e.target.dataset)) { e.preventDefault(); if (!e.repeat) play(); return; }
   if (e.key === "Tab") body.classList.remove("mouse");
 });
+addEventListener("contextmenu", e => {
+  if (e.target.matches?.("input")) return;
+  e.preventDefault();
+  if (draft) return;
+  closeMenu();
+  const spot = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest(".tile,.card,#stage")).find(Boolean) || e.target.closest?.(".tile,.card,#stage");
+  if (!spot || "lib" in spot.dataset) return;
+  const g = spot.id === "stage" ? picked : spot.classList.contains("card") ? games.find(g => g.id === spot.dataset.id) : row[[...$("#track").children].indexOf(spot)];
+  if (!g) return;
+  if (spot.classList.contains("tile")) choose(row.indexOf(g));
+  gameMenu(g, spot.id === "stage" ? $("#play") : spot, e.button === 2 ? { x: e.clientX, y: e.clientY } : null);
+});
 addEventListener("pointerdown", () => body.classList.add("mouse"), true);
 $("#row").addEventListener("wheel", e => {
   const now = Date.now();
@@ -516,7 +533,7 @@ function hints() {
   f.hidden = !padKind;
   if (!padKind) return;
   const [ok, no, more] = padKind === "ps" ? ["Cross", "Circle", "Triangle"] : ["A", "B", "Y"];
-  const list = view === "library" ? [[ok, "Open"], [no, "Back"]] : [[ok, "Select"], [more, "Game options"], [no, "Back"]];
+  const list = view === "library" ? [[ok, "Open"], [more, "Game options"], [no, "Back"]] : [[ok, "Select"], [more, "Game options"], [no, "Back"]];
   f.replaceChildren(...[...list, [menuKey, "Settings"]].map(([k, t]) => el("span", {}, el("b", { textContent: k }), t)));
 }
 function pads() {
@@ -536,7 +553,7 @@ function pads() {
       else if (k === "ok") press();
       else if (draft && k !== "no") continue;
       else if (k === "no") back();
-      else if (k === "more") { if (view !== "library" && $("#menu").hidden) gameMenu(); }
+      else if (k === "more") { if (!$("#menu").hidden) closeMenu(); else if (view !== "library") gameMenu(); else { const c = document.activeElement, g = games.find(g => g.id === c.dataset.id); if (g) gameMenu(g, c); } }
       else if (k === "find") toLibrary(true);
       else if (k === "menu") { $("#menu").hidden ? settingsMenu() : closeMenu(); }
       else if (k === "lb" || k === "rb") { closeMenu(); go(k === "lb" ? "home" : "library"); }
@@ -547,7 +564,7 @@ function pads() {
 
 /* ---------- Start ---------- */
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => go(t.dataset.go));
-$("#play").onclick = play; $("#more").onclick = gameMenu; $("#gear").onclick = settingsMenu; $("#back").onclick = back;
+$("#play").onclick = play; $("#more").onclick = () => gameMenu(); $("#gear").onclick = settingsMenu; $("#back").onclick = back;
 $("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (!draft) closeMenu(); }; $("#add").onclick = addGame; $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
 $("#editor").onsubmit = e => { e.preventDefault(); saveEditor(); }; $("#edcancel").onclick = closeEditor; $("#edname").oninput = drawEditor;
 $("#edclear").onclick = () => { draft.cover = draft.hero = ""; draft.clear = true; drawEditor(); $("[data-pick=cover]").focus(); };

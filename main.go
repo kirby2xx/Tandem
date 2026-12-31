@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.2.1"
+var appVersion = "1.2.2"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -100,6 +100,8 @@ type app struct {
 	running  map[string]bool
 	launched map[string]time.Time
 	aside    bool
+	rev      int    // goes up when a store adds, removes or updates a game
+	stamp    string // what the stores\' files looked like last time
 	token    string
 }
 
@@ -301,11 +303,52 @@ func inside(exe, dir string) bool {
 	return len(d) > 3 && strings.HasPrefix(norm(exe), d+"\\")
 }
 
+// storeStamp sums up the files Steam and Epic rewrite when a game is
+// installed, updated or removed.
+func (a *app) storeStamp() string {
+	var b strings.Builder
+	note := func(pattern string) {
+		files, _ := filepath.Glob(pattern)
+		for _, f := range files {
+			if st, err := os.Stat(f); err == nil {
+				fmt.Fprintf(&b, "%s %d %d\n", f, st.Size(), st.ModTime().UnixNano())
+			}
+		}
+	}
+	if root := a.h.steamRoot(); root != "" {
+		for _, lib := range steamLibraries(root) {
+			note(filepath.Join(lib, "steamapps", "appmanifest_*.acf"))
+		}
+	}
+	if data := a.h.epicData(); data != "" {
+		note(filepath.Join(data, "Manifests", "*.item"))
+	}
+	return b.String()
+}
+
+// followStores rescans when a store has changed something.
+func (a *app) followStores(first bool) {
+	s := a.storeStamp()
+	if s == a.stamp {
+		return
+	}
+	a.stamp = s
+	if first {
+		return
+	}
+	a.scan()
+	a.mu.Lock()
+	a.rev++
+	a.mu.Unlock()
+}
+
 // watch notices games starting and stopping, whichever launcher started them.
 func (a *app) watch() {
 	last := time.Now()
+	a.followStores(true)
 	for {
 		time.Sleep(2 * time.Second)
+		a.followStores(false)
 		a.tick(a.h.processes(), time.Since(last))
 		last = time.Now()
 	}
@@ -420,9 +463,10 @@ func (a *app) serve() (string, error) {
 		for id := range a.running {
 			ids = append(ids, id)
 		}
+		rev := a.rev
 		a.mu.Unlock()
 		sort.Strings(ids)
-		reply(w, ids)
+		reply(w, map[string]any{"ids": ids, "rev": rev})
 	})
 	m.HandleFunc("POST /api/play", func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ ID string }

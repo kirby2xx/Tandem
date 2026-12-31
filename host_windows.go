@@ -18,18 +18,19 @@ import (
 )
 
 var (
-	user32             = windows.NewLazySystemDLL("user32.dll")
-	procShowWindow     = user32.NewProc("ShowWindow")
-	procSetForeground  = user32.NewProc("SetForegroundWindow")
-	procFindWindow     = user32.NewProc("FindWindowW")
-	procGetWindowLong  = user32.NewProc("GetWindowLongPtrW")
-	procSetWindowLong  = user32.NewProc("SetWindowLongPtrW")
-	procSetWindowPos   = user32.NewProc("SetWindowPos")
-	procGetPlacement   = user32.NewProc("GetWindowPlacement")
-	procSetPlacement   = user32.NewProc("SetWindowPlacement")
-	procMonitorFrom    = user32.NewProc("MonitorFromWindow")
-	procGetMonitorInfo = user32.NewProc("GetMonitorInfoW")
-	procIsIconic       = user32.NewProc("IsIconic")
+	user32              = windows.NewLazySystemDLL("user32.dll")
+	procShowWindow      = user32.NewProc("ShowWindow")
+	procSetForeground   = user32.NewProc("SetForegroundWindow")
+	procFindWindow      = user32.NewProc("FindWindowW")
+	procGetWindowLong   = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLong   = user32.NewProc("SetWindowLongPtrW")
+	procSetWindowPos    = user32.NewProc("SetWindowPos")
+	procGetPlacement    = user32.NewProc("GetWindowPlacement")
+	procSetPlacement    = user32.NewProc("SetWindowPlacement")
+	procMonitorFrom     = user32.NewProc("MonitorFromWindow")
+	procGetMonitorInfo  = user32.NewProc("GetMonitorInfoW")
+	procIsIconic        = user32.NewProc("IsIconic")
+	procAllowForeground = user32.NewProc("AllowSetForegroundWindow")
 )
 
 const (
@@ -174,6 +175,8 @@ func (h *winHost) run(target, args, dir string) error {
 	if windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED) == nil {
 		defer windows.CoUninitialize()
 	}
+	// Let an already running Steam or Epic bring its window in front of Tandem.
+	procAllowForeground.Call(^uintptr(0))
 	verb, _ := windows.UTF16PtrFromString("open")
 	t, err := windows.UTF16PtrFromString(target)
 	if err != nil {
