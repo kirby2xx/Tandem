@@ -2,7 +2,7 @@
 
 One home screen for the Steam and Epic games on a Windows PC, plus any other game or app you add. Works with a mouse, keyboard or controller.
 
-**[Download the latest version](https://github.com/kirby2xx/Tandem/releases/latest)**: get `Tandem-Setup.exe` and run it. Tandem checks here for new versions and can update itself from its Updates button.
+**[Download Tandem-Setup.exe](https://github.com/kirby2xx/Tandem/raw/main/download/Tandem-Setup.exe)** and run it. Windows may warn that the publisher is unknown: choose More info, then Run anyway. Tandem checks here for new versions and can update itself from its Updates button.
 
 Tandem reads the game lists Steam and Epic keep on your PC, and starts games through those launchers. It doesn't need your Steam or Epic login. Settings and artwork stay in `%LOCALAPPDATA%\Tandem`.
 
@@ -17,7 +17,7 @@ Needs Go 1.26 or newer. Every library is in `vendor/`, including a slightly chan
 - `steam.go`, `epic.go`, `custom.go`: finding games
 - `main.go`: the app itself
 - `host_windows.go`: the window and everything specific to Windows
-- `update.go`: self-update, from this repository's releases only
+- `update.go`: self-update, from this repository's `download` folder only
 - `ui/`: the interface
 
-For a new version, change it in `main.go`, `setup.nsi` and the version resource, then publish a release tagged `vX.Y.Z` with `Tandem.exe` and `Tandem-Setup.exe` attached.
+For a new version, change the number in `main.go`, `setup.nsi` and the version resource, then run `sh publish.sh` and push. It builds both programs into `download/` and writes `latest.json`, which is what installed copies check.
