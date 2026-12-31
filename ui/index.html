@@ -33,6 +33,7 @@
     <div id="actions">
       <button id="play" data-nav><span></span></button>
       <button id="patch" data-nav hidden>Update</button>
+      <button id="mods" data-nav>Mods</button>
       <button class="round" id="more" data-nav aria-label="More options" aria-haspopup="true"><svg viewBox="0 0 24 24" class="solid"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
     </div>
     <dl id="facts"></dl>
@@ -42,9 +43,24 @@
     <div class="bar">
       <div id="filters" role="group" aria-label="Show"></div>
       <button class="chip" id="add" data-nav><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a game</button>
-      <label id="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><input id="q" type="text" data-nav placeholder="Search" aria-label="Search your games" autocomplete="off" spellcheck="false"></label>
+      <label id="search" class="searchbox"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><input id="q" type="text" data-nav placeholder="Search" aria-label="Search your games" autocomplete="off" spellcheck="false"></label>
     </div>
     <div id="grid"></div>
+  </section>
+
+  <section id="modview" aria-label="Mods">
+    <div class="bar">
+      <button class="round" id="modback" data-nav aria-label="Back to the game"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button>
+      <h1 id="modtitle"></h1>
+      <div id="modtools"></div>
+    </div>
+    <p id="modwarn" hidden></p>
+    <div class="bar second">
+      <div id="modsites" role="group" aria-label="Mod site"></div>
+      <div id="modsort" role="group" aria-label="Order"></div>
+      <label class="searchbox"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><input id="mq" type="text" data-nav placeholder="Search mods" aria-label="Search mods" autocomplete="off" spellcheck="false"></label>
+    </div>
+    <div id="modgrid"></div>
   </section>
 
   <section id="empty" hidden></section>
@@ -66,6 +82,13 @@
   </div>
   <p id="ederror" role="alert"></p>
   <div class="ends"><button type="button" data-nav id="edcancel">Cancel</button><button type="submit" data-nav id="edsave">Save</button></div>
+</form>
+<form id="keyform" role="dialog" aria-modal="true" aria-labelledby="keytitle" hidden>
+  <h2 id="keytitle">Connect Nexus Mods</h2>
+  <p>Nexus Mods gives each member a free personal key. Create one on its website, then paste it here. Tandem keeps it encrypted on this PC and only sends it to Nexus Mods.</p>
+  <button type="button" class="link" data-nav id="keyget">Open the key page on Nexus Mods</button>
+  <label>Personal key<input id="keybox" data-nav type="password" autocomplete="off" spellcheck="false"></label>
+  <div class="ends"><button type="button" data-nav id="keycancel">Cancel</button><button type="submit" data-nav id="keysave">Connect</button></div>
 </form>
 <div id="toast" role="status"></div>
 <footer id="hints" hidden></footer>

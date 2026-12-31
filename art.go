@@ -74,7 +74,7 @@ func artHost(raw string) bool {
 		return false
 	}
 	h := strings.ToLower(u.Hostname())
-	for _, ok := range []string{".steamstatic.com", ".epicgames.com", ".unrealengine.com", ".epicgames.net"} {
+	for _, ok := range []string{".steamstatic.com", ".epicgames.com", ".unrealengine.com", ".epicgames.net", ".gamebanana.com", ".thunderstore.io", ".nexusmods.com"} {
 		if strings.HasSuffix(h, ok) {
 			return true
 		}

@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.2.3"
+var appVersion = "1.3.0"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -39,6 +39,8 @@ type Game struct {
 	Pinned        bool   `json:"pinned"`
 	Hidden        bool   `json:"hidden"`
 	Running       bool   `json:"running"`
+	Workshop      bool   `json:"workshop"`
+	NoMods        bool   `json:"noMods,omitempty"`
 
 	// Only for games and apps added by hand.
 	Path     string `json:"path,omitempty"`
@@ -65,8 +67,9 @@ type epicPlay struct {
 type State struct {
 	Pinned   map[string]bool      `json:"pinned"`
 	Hidden   map[string]bool      `json:"hidden"`
-	Tracked  map[string]*epicPlay `json:"epic"`     // play time Tandem measures itself
-	Americas bool                 `json:"americas"` // Americas Launcher has been offered once
+	Tracked  map[string]*epicPlay `json:"epic"`               // play time Tandem measures itself
+	Americas bool                 `json:"americas"`           // Americas Launcher has been offered once
+	NexusKey string               `json:"nexusKey,omitempty"` // encrypted by Windows for this account
 	Custom   []*Custom            `json:"custom"`
 	Settings Settings             `json:"settings"`
 }
@@ -84,6 +87,8 @@ type host interface {
 	restore()
 	fullscreen(on bool)
 	quit()
+	seal(secret string) (string, error) // encrypt for this Windows account
+	unseal(sealed string) (string, error)
 	findProgram(exe string) string // where Windows last saw it run from
 	restart() error
 }
@@ -100,7 +105,9 @@ type app struct {
 	running  map[string]bool
 	launched map[string]time.Time
 	aside    bool
-	rev      int    // goes up when a store adds, removes or updates a game
+	rev      int // goes up when a store adds, removes or updates a game
+	mods     *modSites
+	modArt   *artCache
 	stamp    string // what the stores\' files looked like last time
 	token    string
 }
@@ -124,6 +131,21 @@ func newApp(h host, dataDir string) *app {
 	if a.state.Tracked == nil {
 		a.state.Tracked = map[string]*epicPlay{}
 	}
+	a.modArt = newArtCache(filepath.Join(dataDir, "modart"))
+	go clearOld(a.modArt.dir, 14*24*time.Hour)
+	a.mods = newModSites(func() string {
+		a.mu.Lock()
+		sealed := a.state.NexusKey
+		a.mu.Unlock()
+		if sealed == "" {
+			return ""
+		}
+		k, err := h.unseal(sealed)
+		if err != nil {
+			log.Println("unseal:", err)
+		}
+		return k
+	})
 	var t [24]byte
 	_, _ = rand.Read(t[:])
 	a.token = hex.EncodeToString(t[:])
@@ -658,6 +680,7 @@ func (a *app) serve() (string, error) {
 		}
 		http.NotFound(w, r)
 	})
+	a.modRoutes(m, read, reply, result)
 	m.Handle("GET /", files)
 
 	guard := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

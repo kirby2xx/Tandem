@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"log"
 	"os"
@@ -289,6 +290,39 @@ func (h *winHost) restart() error {
 		return err
 	}
 	return h.run(exe, "-updated", filepath.Dir(exe))
+}
+
+func blob(b []byte) *windows.DataBlob {
+	if len(b) == 0 {
+		return &windows.DataBlob{}
+	}
+	return &windows.DataBlob{Size: uint32(len(b)), Data: &b[0]}
+}
+
+func takeBlob(d windows.DataBlob) []byte {
+	b := append([]byte(nil), unsafe.Slice(d.Data, d.Size)...)
+	_, _ = windows.LocalFree(windows.Handle(unsafe.Pointer(d.Data)))
+	return b
+}
+
+func (h *winHost) seal(secret string) (string, error) {
+	var out windows.DataBlob
+	if err := windows.CryptProtectData(blob([]byte(secret)), nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(takeBlob(out)), nil
+}
+
+func (h *winHost) unseal(sealed string) (string, error) {
+	b, err := base64.StdEncoding.DecodeString(sealed)
+	if err != nil {
+		return "", err
+	}
+	var out windows.DataBlob
+	if err := windows.CryptUnprotectData(blob(b), nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out); err != nil {
+		return "", err
+	}
+	return string(takeBlob(out)), nil
 }
 
 // findProgram looks through the lists Windows keeps of programs that have run.

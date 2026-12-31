@@ -88,6 +88,7 @@ function draw() {
   $("#empty").hidden = !none;
   if (none) drawEmpty();
   picked = (picked && games.find(g => g.id === picked.id)) || row[0] || null;
+  if (modGame) modGame = games.find(g => g.id === modGame.id) || modGame;
   if (view === "home" && picked && !row.some(g => g.id === picked.id)) picked = row[0] || null;
   drawRow(); drawStage(false); drawFilters(); drawGrid(); drawUpdates();
 }
@@ -179,6 +180,7 @@ function drawStage(fresh) {
   p.className = g.running ? "live-now" : wait ? "wait" : "";
   p.firstChild.textContent = g.running ? "Playing now" : wait ? "Starting…" : g.installed ? "Play" : "Install";
   const patch = $("#patch"), had = patch === document.activeElement;
+  $("#mods").hidden = !!g.noMods;
   patch.hidden = !(g.installed && g.updatePending) || g.running;
   if (patch.hidden && had) p.focus();
   const facts = [];
@@ -234,13 +236,14 @@ function go(where, focus = true) {
   view = where; body.dataset.view = where;
   body.classList.toggle("isempty", !games.length && where !== "library");
   $("#empty").hidden = !!games.length || where === "library";
-  document.querySelectorAll(".tab").forEach(t => t.toggleAttribute("aria-current", t.dataset.go === (where === "home" ? "home" : "library")));
+  document.querySelectorAll(".tab").forEach(t => t.toggleAttribute("aria-current", t.dataset.go === (where === "home" || (where === "mods" && modFrom === "home") ? "home" : "library")));
   if (where === "home" && !row.some(g => g.id === picked?.id)) { picked = row[0] || null; }
   if (where === "home") { drawRow(); slide(Math.max(0, row.findIndex(g => g.id === picked?.id))); drawStage(from !== "home"); }
   if (where === "library") drawGrid();
   if (focus) {
     if (where === "home") tileNow()?.focus({ preventScroll: true });
     else if (where === "hub") $("#play").focus();
+    else if (where === "mods") $("#modback").focus();
     else (from === "hub" && $(`#grid [data-id="${CSS.escape(picked?.id || "")}"]`) || $("#grid .card") || $(".chip"))?.focus();
   }
   hints();
@@ -249,7 +252,9 @@ const tileNow = () => $("#track .tile.on") || $("#track .tile");
 function open(id) { picked = games.find(g => g.id === id); drawStage(true); go("hub"); tick(1.3); }
 function back() {
   if (draft) return closeEditor();
+  if (keyOpen()) return closeKey();
   if (!$("#menu").hidden) return closeMenu();
+  if (view === "mods") { if ($("#mq").value) { $("#mq").value = ""; return loadMods(); } go(modFrom); $("#mods").focus({ preventScroll: true }); return; }
   if (view === "hub") return go("library");
   if (view === "library") { if ($("#q").value) { $("#q").value = ""; return drawGrid(); } return go("home"); }
   tileNow()?.focus({ preventScroll: true });
@@ -329,6 +334,7 @@ function gameMenu(g = picked, from = $("#more"), at = null) {
   // Only offered when there is one. Epic doesn't say which of its games need updating.
   if (g.installed && g.updatePending) items.push({ text: "Update game", do: () => updateGames("steam") });
   if (g.installed && !g.hidden) items.push(g.pinned ? { text: "Unpin", do: () => mark(g, { pinned: false }, `${g.name} unpinned.`) } : { text: "Pin to the front", do: () => mark(g, { pinned: true }, `${g.name} pinned to the front.`) });
+  if (!g.noMods) items.push({ text: "Mods", do: () => openMods(g) });
   if (g.installed) items.push({ text: "Open game folder", do: () => post("folder", { id: g.id }) });
   items.push(g.hidden ? { text: "Show in library", do: () => mark(g, { hidden: false }, `${g.name} is back in your library.`) }
     : { text: "Hide this game", do: () => mark(g, { hidden: true, pinned: false }, `${g.name} hidden. Find it under Library, Hidden.`) });
@@ -445,6 +451,121 @@ async function forget(g) {
   (view === "home" ? tileNow() : $("#grid .card") || $(".chip"))?.focus({ preventScroll: true });
 }
 
+/* ---------- Mods ---------- */
+const sites = { nexus: "Nexus Mods", gamebanana: "GameBanana", thunderstore: "Thunderstore" };
+// Games whose anti-cheat can ban an account for changed files.
+const strict = /^(fortnite|tom clancy's rainbow six siege|rocket league|valorant|league of legends|counter-strike 2|apex legends|call of duty)/i;
+const extra = {
+  "beamngdrive": [["BeamNG repository", "https://www.beamng.com/resources/"]],
+  "assettocorsa": [["Overtake", "https://www.overtake.gg/downloads/"]],
+};
+let modGame = null, modFrom = "home", modSite = "", modSort = "popular", modRun = 0, modPages = {}, modInfo = {};
+async function openMods(g) {
+  sitePicked = false;
+  modFrom = view === "home" && row.some(r => r.id === g.id) ? "home" : "hub";
+  picked = g; modGame = g; modSite = ""; modPages = {}; modInfo = {};
+  $("#mq").value = "";
+  $("#modtitle").textContent = `Mods for ${g.name.replace(/[™®©]/g, "")}`;
+  $("#modwarn").hidden = !strict.test(g.name);
+  $("#modwarn").textContent = `${g.name.replace(/[™®©]/g, "")} uses anti-cheat. Changing its files or using mods online can get your account banned.`;
+  drawStage(false); drawTools(); go("mods"); tick(1.3);
+  loadMods();
+  try { modInfo = await get("modsinfo?id=" + encodeURIComponent(g.id)); drawTools(); } catch { /* the buttons just stay hidden */ }
+}
+function drawTools() {
+  const b = (text, run) => { const x = el("button", { className: "chip", textContent: text, onclick: run }); x.dataset.nav = ""; return x; };
+  const list = [];
+  if (modInfo.folder) list.push(b("Open mods folder", () => post("modsfolder", { id: modGame.id })));
+  if (modGame.workshop) list.push(b("Steam Workshop", () => post("workshop", { id: modGame.id })));
+  for (const [name, url] of extra[plain(modGame.name).replace(/[^a-z0-9]/g, "")] || []) list.push(b(name, () => post("link", { url })));
+  $("#modtools").replaceChildren(...list);
+}
+const askMods = (site, page) => get("mods?" + new URLSearchParams({ id: modGame.id, site, sort: modSort, page, q: $("#mq").value.trim() })).catch(() => ({ state: "error", mods: [], total: 0 }));
+async function loadMods() {
+  const run = ++modRun;
+  modPages = {};
+  drawMods();
+  await Promise.all(Object.keys(sites).map(async s => {
+    const p = await askMods(s, 1);
+    if (run !== modRun) return;
+    modPages[s] = { ...p, page: 1, site: p.page };
+    if (!modSite || Object.keys(modPages).length === 3) chooseSite();
+    drawMods();
+  }));
+}
+// Open on whichever site has the most, until you pick one yourself.
+let sitePicked = false;
+function chooseSite() {
+  if (sitePicked && modPages[modSite] && modPages[modSite].state !== "none") return;
+  const best = Object.keys(modPages).filter(s => modPages[s].state === "ok" && modPages[s].total).sort((a, b) => modPages[b].total - modPages[a].total)[0];
+  if (best) modSite = best;
+  else if (Object.keys(modPages).length === 3) modSite = Object.keys(sites).find(s => ["key", "error", "ok"].includes(modPages[s].state)) || "";
+}
+function drawMods() {
+  const hadSite = document.activeElement?.dataset?.site, hadSort = document.activeElement?.dataset?.sort, all = Object.keys(modPages).length === 3;
+  $("#modsites").replaceChildren(...Object.entries(sites).filter(([s]) => modPages[s] && modPages[s].state !== "none").map(([s, name]) => {
+    const p = modPages[s], b = el("button", { className: "chip", onclick: () => { modSite = s; sitePicked = true; drawMods(); $("#modgrid").scrollTop = 0; tick(); } }, name);
+    if (p.state === "ok") b.append(el("span", { textContent: p.total.toLocaleString() }));
+    b.dataset.nav = ""; b.dataset.site = s; b.setAttribute("aria-pressed", s === modSite);
+    return b;
+  }));
+  $("#modsort").replaceChildren(...[["popular", "Popular"], ["new", "Newest"]].map(([k, t]) => {
+    const b = el("button", { className: "chip", textContent: t, onclick: () => { if (modSort !== k) { modSort = k; loadMods(); } } });
+    b.dataset.nav = ""; b.dataset.sort = k; b.setAttribute("aria-pressed", k === modSort);
+    return b;
+  }));
+  if (hadSite) $(`[data-site=${hadSite}]`)?.focus();
+  if (hadSort) $(`[data-sort=${hadSort}]`)?.focus();
+  const grid = $("#modgrid"), p = modPages[modSite], q = $("#mq").value.trim();
+  const note = (text, label, run) => { const box = el("div", { className: "modnote" }, el("p", { textContent: text })); if (label) { const b = el("button", { textContent: label, onclick: run }); b.dataset.nav = ""; box.append(b); } grid.replaceChildren(box); };
+  if (!p) {
+    if (!all) return grid.replaceChildren(...Array.from({ length: 8 }, () => el("div", { className: "mod ghost" })));
+    return note(q ? `No mods match “${q}”.` : "None of these sites have mods for this game.");
+  }
+  if (p.state === "key") return note("Nexus Mods wants to know who's asking before it shows its mods. Connect it with your free personal key.", "Connect Nexus Mods", openKey);
+  if (p.state === "error") return note(`Couldn't reach ${sites[modSite]}. It may be busy, or you may be offline.`, "Try again", loadMods);
+  if (!p.mods.length) return note(q ? `No mods on ${sites[modSite]} match “${q}”.` : `${sites[modSite]} doesn't have any mods for this game yet.`);
+  const at = grid.scrollTop, had = document.activeElement?.dataset?.mod, more = document.activeElement?.id === "moremods";
+  const cards = p.mods.map((m, i) => modCard(m, i));
+  if (p.more) { const b = el("button", { id: "moremods", textContent: "Show more", onclick: () => moreMods(b) }); b.dataset.nav = ""; cards.push(b); }
+  grid.replaceChildren(...cards);
+  grid.scrollTop = at;
+  if (more) grid.children[p.from || 0]?.focus({ preventScroll: true }); else if (had) grid.querySelector(`[data-mod="${had}"]`)?.focus({ preventScroll: true });
+}
+const short = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : n.toLocaleString();
+function modCard(m, i) {
+  const shot = el("div", { className: "shot" + (modSite === "thunderstore" ? " small" : "") });
+  shot.style.setProperty("--h", hue(m.name));
+  if (m.image) { const img = el("img", { alt: "", loading: "lazy", decoding: "async", draggable: false }); img.onload = () => img.classList.add("in"); img.onerror = () => img.remove(); img.src = "/modart?u=" + encodeURIComponent(m.image); shot.append(img); }
+  const facts = [m.downloads ? short(m.downloads) + " downloads" : m.views ? short(m.views) + " views" : "", m.updated ? "Updated " + ago(m.updated).replace(/^(Today|Yesterday)$/, s => s.toLowerCase()) : ""].filter(Boolean).join("  ·  ");
+  const c = el("button", { className: "mod", title: `Open ${m.name} on ${sites[modSite]}`, onclick: async () => { if (await post("link", { url: m.url })) toast(`Opening ${m.name} in your web browser.`); } }, shot,
+    el("div", { className: "text" }, el("strong", { textContent: m.name }), el("span", { className: "by", textContent: m.author ? "by " + m.author : "" }), el("span", { className: "sum", textContent: m.summary }), el("span", { className: "by", textContent: facts })));
+  c.dataset.nav = ""; c.dataset.mod = i;
+  return c;
+}
+async function moreMods(b) {
+  const p = modPages[modSite], run = modRun, site = modSite;
+  if (p.busy) return;
+  p.busy = true; b.textContent = "Loading…";
+  const next = await askMods(site, p.page + 1);
+  p.busy = false;
+  if (run !== modRun) return;
+  if (next.state !== "ok") { b.textContent = "Show more"; return toast(`Couldn't load more from ${sites[site]}. Try again.`); }
+  p.from = p.mods.length; p.mods = p.mods.concat(next.mods); p.more = next.more; p.page++;
+  if (site === modSite) drawMods();
+}
+const keyOpen = () => !$("#keyform").hidden;
+function openKey() { $("#toast").classList.remove("on"); opener = document.activeElement; $("#keybox").value = ""; $("#keyform").hidden = $("#scrim").hidden = false; body.classList.add("editing"); $("#keyget").focus(); }
+function closeKey() { $("#keyform").hidden = $("#scrim").hidden = true; $("#keybox").value = ""; body.classList.remove("editing"); (opener?.isConnected ? opener : $("#modback")).focus({ preventScroll: true }); }
+async function saveKey() {
+  const key = $("#keybox").value.trim();
+  if (!key) return $("#keybox").focus();
+  if (!await post("nexuskey", { key })) return;
+  closeKey(); modSite = "nexus"; sitePicked = true;
+  await loadMods();
+  toast(modPages.nexus?.state === "ok" ? "Nexus Mods is connected." : "Nexus Mods didn't accept that key. Check it and try again.");
+}
+
 let toastTimer;
 function toast(text) { const t = $("#toast"); t.textContent = text; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 4200); }
 
@@ -463,9 +584,9 @@ const chime = () => sound(() => { note(392, 0, .5, .04); note(587, .08, .6, .04)
 /* ---------- Arrow keys and controller ---------- */
 function move(dir) {
   body.classList.remove("mouse");
-  const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!draft, scope = menuOpen ? $("#menu") : editing ? $("#editor") : document;
-  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
-  if (!all.includes(here)) return (menuOpen || editing ? all[0] : view === "home" ? tileNow() : view === "hub" ? $("#play") : $("#grid .card") || all[0])?.focus({ preventScroll: true });
+  const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!draft || keyOpen(), scope = menuOpen ? $("#menu") : keyOpen() ? $("#keyform") : editing ? $("#editor") : document;
+  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
+  if (!all.includes(here)) return (menuOpen || editing ? all[0] : view === "home" ? tileNow() : view === "hub" ? $("#play") : view === "mods" ? $("#modback") : $("#grid .card") || all[0])?.focus({ preventScroll: true });
   const inRow = here.classList.contains("tile"), side = dir === "left" || dir === "right";
   if (inRow && side) { (dir === "left" ? here.previousElementSibling : here.nextElementSibling)?.focus({ preventScroll: true }); return; }
   if (menuOpen) { if (!side) all[(all.indexOf(here) + (dir === "down" ? 1 : all.length - 1)) % all.length].focus(); return; }
@@ -483,15 +604,15 @@ function move(dir) {
   if (!best) return;
   if (best.classList.contains("tile")) best = tileNow();
   best.focus({ preventScroll: true });
-  if (best.classList.contains("card")) best.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (best.matches(".card,.mod,#moremods")) best.scrollIntoView({ block: "nearest", behavior: "smooth" });
   if (!best.classList.contains("tile")) tick(.9);
 }
 function press() { const e = document.activeElement; if (e.classList.contains("tile") && !("lib" in e.dataset)) play(); else if (e !== body) e.click(); }
 function toLibrary(search) { if (view !== "library") go("library"); if (search) { $("#q").focus(); $("#q").select(); } }
 
 addEventListener("keydown", e => {
-  if (draft) {
-    if (e.key === "Tab") { const f = [...$("#editor").querySelectorAll("[data-nav]")].filter(x => x.offsetParent), i = f.indexOf(document.activeElement); e.preventDefault(); body.classList.remove("mouse"); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); return; }
+  if (draft || keyOpen()) {
+    if (e.key === "Tab") { const f = [...(draft ? $("#editor") : $("#keyform")).querySelectorAll("[data-nav]")].filter(x => x.offsetParent), i = f.indexOf(document.activeElement); e.preventDefault(); body.classList.remove("mouse"); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); return; }
     if (e.key === "F5" || e.key === "F11" || (e.ctrlKey && "rf".includes(e.key.toLowerCase()))) return e.preventDefault();
     if (!/^Arrow(Up|Down|Left|Right)$|^Escape$/.test(e.key)) return;
   }
@@ -500,15 +621,16 @@ addEventListener("keydown", e => {
   if (e.key === "Escape") { e.preventDefault(); return back(); }
   if (e.key === "F11") { e.preventDefault(); settings.fullscreen = !settings.fullscreen; return void save(); }
   if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) { e.preventDefault(); return void rescan(); }
+  if (typing && e.target.id === "mq") { if (e.key === "Enter") { e.preventDefault(); $("#modgrid .mod:not(.ghost)")?.focus(); } return; }
   if (typing) { if (e.key === "Enter") { e.preventDefault(); $("#grid .card")?.focus(); } return; }
-  if (e.key === "/" || (e.ctrlKey && e.key.toLowerCase() === "f")) { e.preventDefault(); return toLibrary(true); }
+  if (e.key === "/" || (e.ctrlKey && e.key.toLowerCase() === "f")) { e.preventDefault(); if (view === "mods") return $("#mq").focus(); return toLibrary(true); }
   if (e.key === "Enter" && e.target.classList?.contains("tile") && !("lib" in e.target.dataset)) { e.preventDefault(); if (!e.repeat) play(); return; }
   if (e.key === "Tab") body.classList.remove("mouse");
 });
 addEventListener("contextmenu", e => {
   if (e.target.matches?.("input")) return;
   e.preventDefault();
-  if (draft) return;
+  if (draft || keyOpen()) return;
   closeMenu();
   const spot = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest(".tile,.card,#stage")).find(Boolean) || e.target.closest?.(".tile,.card,#stage");
   if (!spot || "lib" in spot.dataset) return;
@@ -534,7 +656,7 @@ function hints() {
   f.hidden = !padKind;
   if (!padKind) return;
   const [ok, no, more] = padKind === "ps" ? ["Cross", "Circle", "Triangle"] : ["A", "B", "Y"];
-  const list = view === "library" ? [[ok, "Open"], [more, "Game options"], [no, "Back"]] : [[ok, "Select"], [more, "Game options"], [no, "Back"]];
+  const list = view === "mods" ? [[ok, "Open"], [no, "Back"]] : view === "library" ? [[ok, "Open"], [more, "Game options"], [no, "Back"]] : [[ok, "Select"], [more, "Game options"], [no, "Back"]];
   f.replaceChildren(...[...list, [menuKey, "Settings"]].map(([k, t]) => el("span", {}, el("b", { textContent: k }), t)));
 }
 function pads() {
@@ -552,10 +674,10 @@ function pads() {
       body.classList.remove("mouse");
       if (arrow) move(k);
       else if (k === "ok") press();
-      else if (draft && k !== "no") continue;
+      else if ((draft || keyOpen()) && k !== "no") continue;
       else if (k === "no") back();
-      else if (k === "more") { if (!$("#menu").hidden) closeMenu(); else if (view !== "library") gameMenu(); else { const c = document.activeElement, g = games.find(g => g.id === c.dataset.id); if (g) gameMenu(g, c); } }
-      else if (k === "find") toLibrary(true);
+      else if (k === "more") { if (!$("#menu").hidden) closeMenu(); else if (view === "mods") return requestAnimationFrame(pads); else if (view !== "library") gameMenu(); else { const c = document.activeElement, g = games.find(g => g.id === c.dataset.id); if (g) gameMenu(g, c); } }
+      else if (k === "find") { if (view === "mods") $("#mq").focus(); else toLibrary(true); }
       else if (k === "menu") { $("#menu").hidden ? settingsMenu() : closeMenu(); }
       else if (k === "lb" || k === "rb") { closeMenu(); go(k === "lb" ? "home" : "library"); }
     }
@@ -566,8 +688,12 @@ function pads() {
 /* ---------- Start ---------- */
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => go(t.dataset.go));
 $("#play").onclick = play; $("#more").onclick = () => gameMenu(); $("#gear").onclick = settingsMenu; $("#back").onclick = back;
-$("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (!draft) closeMenu(); }; $("#add").onclick = addGame; $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
+$("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (!draft && !keyOpen()) closeMenu(); }; $("#add").onclick = addGame; $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
 $("#editor").onsubmit = e => { e.preventDefault(); saveEditor(); }; $("#edcancel").onclick = closeEditor; $("#edname").oninput = drawEditor;
+$("#mods").onclick = () => openMods(picked); $("#modback").onclick = () => { $("#mq").value = ""; back(); };
+let typingMods; $("#mq").oninput = () => { clearTimeout(typingMods); typingMods = setTimeout(loadMods, 450); };
+$("#keyform").onsubmit = e => { e.preventDefault(); saveKey(); }; $("#keycancel").onclick = closeKey;
+$("#keyget").onclick = () => post("link", { url: "https://next.nexusmods.com/settings/api-keys" });
 $("#edclear").onclick = () => { draft.cover = draft.hero = ""; draft.clear = true; drawEditor(); $("[data-pick=cover]").focus(); };
 document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFor(b.dataset.pick));
  $("#q").oninput = drawGrid;

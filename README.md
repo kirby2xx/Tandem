@@ -6,6 +6,8 @@ One home screen for the Steam and Epic games on a Windows PC, plus any other gam
 
 Tandem reads the game lists Steam and Epic keep on your PC, and starts games through those launchers. It doesn't need your Steam or Epic login. Settings and artwork stay in `%LOCALAPPDATA%\Tandem`.
 
+Each game has a Mods page that searches GameBanana, Thunderstore and Nexus Mods. Nexus may ask for your own personal key, which is encrypted on your PC and only sent to Nexus.
+
 ## Building
 
 Needs Go 1.26 or newer. Every library is in `vendor/`, including a slightly changed copy of go-webview2 (dark window while loading).
@@ -15,6 +17,7 @@ Needs Go 1.26 or newer. Every library is in `vendor/`, including a slightly chan
     makensis -DOUT=Tandem-Setup.exe setup.nsi
 
 - `steam.go`, `epic.go`, `custom.go`: finding games
+- `mods.go`: the mod sites. `thunderstore.json` matches Steam games to Thunderstore, from Thunderstore's public game list
 - `main.go`: the app itself
 - `host_windows.go`: the window and everything specific to Windows
 - `update.go`: self-update, from this repository's `download` folder only

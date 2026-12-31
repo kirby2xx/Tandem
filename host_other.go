@@ -35,12 +35,14 @@ func (devHost) processes() []string {
 	b, _ := os.ReadFile(os.Getenv("TANDEM_PROCS"))
 	return strings.Fields(string(b))
 }
-func (devHost) minimize()                 { fmt.Println("minimize") }
-func (devHost) restore()                  { fmt.Println("restore") }
-func (devHost) fullscreen(b bool)         { fmt.Println("fullscreen", b) }
-func (devHost) findProgram(string) string { return os.Getenv("TANDEM_AMERICAS") }
-func (devHost) restart() error            { fmt.Println("restart"); return nil }
-func (devHost) quit()                     { os.Exit(0) }
+func (devHost) minimize()                       { fmt.Println("minimize") }
+func (devHost) restore()                        { fmt.Println("restore") }
+func (devHost) fullscreen(b bool)               { fmt.Println("fullscreen", b) }
+func (devHost) seal(s string) (string, error)   { return "x" + s, nil }
+func (devHost) unseal(s string) (string, error) { return s[1:], nil }
+func (devHost) findProgram(string) string       { return os.Getenv("TANDEM_AMERICAS") }
+func (devHost) restart() error                  { fmt.Println("restart"); return nil }
+func (devHost) quit()                           { os.Exit(0) }
 
 func run() {
 	a := newApp(newHost(), dataDir())
@@ -51,4 +53,10 @@ func run() {
 	}
 	fmt.Println(u)
 	a.watch()
+}
+
+func init() {
+	if u := os.Getenv("TANDEM_MODS"); u != "" { // a local stand-in for the mod sites
+		bananaAPI, thunderAPI, nexusAPI = u+"/gb", u+"/ts", u+"/nx"
+	}
 }

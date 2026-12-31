@@ -18,6 +18,7 @@ var steamTools = map[string]bool{
 
 type steamApp struct {
 	name, kind, release string
+	workshop            bool
 	assets              map[string]string // cover/hero/logo -> path on Steam's CDN
 }
 
@@ -81,6 +82,7 @@ func scanSteam(root string) ([]*Game, error) {
 			g.Minutes = p.minutes
 			g.LastPlayed = max(g.LastPlayed, p.last)
 		}
+		g.Workshop = apps[id].workshop
 		steamArt(root, id, g, apps[id])
 		out = append(out, g)
 	}
@@ -157,6 +159,7 @@ func readAppShard(b []byte, out map[string]steamApp) {
 			continue
 		}
 		a := steamApp{name: c.str("name"), kind: c.str("type"), release: c.str("ReleaseState"), assets: map[string]string{}}
+		a.workshop = c.child("category")["category_30"] != nil
 		for kind, key := range map[string]string{"cover": "library_capsule", "hero": "library_hero", "logo": "library_logo"} {
 			for _, size := range []string{"image", "image2x"} {
 				if p := c.child("library_assets_full", key, size).str("english"); p != "" {

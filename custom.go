@@ -89,7 +89,7 @@ func (a *app) customDir() string { return filepath.Join(filepath.Dir(a.stateFile
 func (a *app) customGames() []*Game {
 	var out []*Game
 	for _, c := range a.state.Custom {
-		g := &Game{ID: c.ID, Store: "own", Name: c.Name, Installed: true, Path: c.Path, Args: c.Args, HasCover: c.Cover != "", HasHero: c.Hero != "", Rev: c.Cover + c.Hero + c.Icon}
+		g := &Game{ID: c.ID, Store: "own", Name: c.Name, Installed: true, Path: c.Path, Args: c.Args, HasCover: c.Cover != "", HasHero: c.Hero != "", Rev: c.Cover + c.Hero + c.Icon, NoMods: strings.EqualFold(baseName(c.Path), americasExe)}
 		if i := strings.LastIndexAny(c.Path, `\/`); i > 0 {
 			g.Dir = c.Path[:i]
 		}
