@@ -326,8 +326,8 @@ function gameMenu(g = picked, from = $("#more"), at = null) {
     items.push({ note: g.name, head: true });
     if (!g.running) items.push({ text: g.installed ? "Play" : "Install", do: () => { if (view === "library") open(g.id); else picked = g; play(); } });
   }
-  if (g.installed && g.store === "steam") items.push(g.updatePending ? { text: "Update game", do: () => updateGames("steam") } : { note: "No update needed" });
-  if (g.installed && g.store === "epic") items.push({ text: "Update game", do: () => updateGames("epic") });
+  // Only offered when there is one. Epic doesn't say which of its games need updating.
+  if (g.installed && g.updatePending) items.push({ text: "Update game", do: () => updateGames("steam") });
   if (g.installed && !g.hidden) items.push(g.pinned ? { text: "Unpin", do: () => mark(g, { pinned: false }, `${g.name} unpinned.`) } : { text: "Pin to the front", do: () => mark(g, { pinned: true }, `${g.name} pinned to the front.`) });
   if (g.installed) items.push({ text: "Open game folder", do: () => post("folder", { id: g.id }) });
   items.push(g.hidden ? { text: "Show in library", do: () => mark(g, { hidden: false }, `${g.name} is back in your library.`) }
@@ -360,8 +360,9 @@ function drawUpdates() {
 }
 function updatesMenu() {
   const list = outdated().map(g => g.name), items = [];
-  if (!problems.steam) items.push({ note: list.length ? `${list.length} Steam game${list.length === 1 ? " needs" : "s need"} an update: ${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}.` : "Your Steam games are up to date." }, { text: "Update Steam games", count: list.length, do: () => updateGames("steam") });
-  if (!problems.epic) items.push({ text: "Update Epic games", do: () => updateGames("epic") });
+  if (!problems.steam) items.push({ note: list.length ? `${list.length} Steam game${list.length === 1 ? " needs" : "s need"} an update: ${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}.` : "Your Steam games are up to date." });
+  if (list.length) items.push({ text: "Update Steam games", count: list.length, do: () => updateGames("steam") });
+  if (!problems.epic) items.push({ text: "Check in Epic", do: () => updateGames("epic") });
   items.push("-", ready ? { text: updating ? "Updating Tandem…" : `Update Tandem to ${ready}`, do: installUpdate } : { text: "Check for Tandem updates", do: () => checkTandem(true) });
   menu($("#updates"), items);
 }

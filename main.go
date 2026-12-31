@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.2.2"
+var appVersion = "1.2.3"
 
 //go:embed ui
 var uiFiles embed.FS

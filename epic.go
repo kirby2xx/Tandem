@@ -77,7 +77,7 @@ func scanEpic(data string) ([]*Game, error) {
 	seen, seenItem := map[string]bool{}, map[string]bool{}
 	var out []*Game
 	for _, it := range items {
-		if it.AppName == "" || seen[it.AppName] || it.BIsIncompleteInstall {
+		if it.AppName == "" || seen[it.AppName] || it.BIsIncompleteInstall || !isDir(it.InstallLocation) {
 			continue
 		}
 		c, known := byItem[it.CatalogNamespace+":"+it.CatalogItemId]

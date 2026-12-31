@@ -55,6 +55,11 @@ func scanSteam(root string) ([]*Game, error) {
 			g := &Game{ID: "steam:" + id, Store: "steam", Name: name, Installed: true}
 			g.UpdatePending = flags&2 != 0
 			g.Dir = filepath.Join(lib, "steamapps", "common", m.str("installdir"))
+			// Steam can keep the record of a game whose files are gone (flag 32),
+			// still marked as needing an update. That game isn't installed.
+			if m.str("installdir") == "" || flags&32 != 0 || !isDir(g.Dir) {
+				continue
+			}
 			g.Size, _ = strconv.ParseInt(m.str("SizeOnDisk"), 10, 64)
 			g.LastPlayed, _ = strconv.ParseInt(m.str("LastPlayed"), 10, 64)
 			games[id] = g
@@ -81,6 +86,8 @@ func scanSteam(root string) ([]*Game, error) {
 	}
 	return out, nil
 }
+
+func isDir(p string) bool { st, err := os.Stat(p); return err == nil && st.IsDir() }
 
 func steamLibraries(root string) []string {
 	libs := []string{root}
