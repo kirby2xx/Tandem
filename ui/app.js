@@ -21,7 +21,26 @@ async function post(path, data = {}, onError = toast) {
 async function load(scan) {
   ({ games, folders, problems, settings, version } = await get("library" + (scan ? "?scan=1" : "")));
   if (scan) lastScan = Date.now();
+  dress(settings.theme);
   draw();
+}
+
+/* ---------- Themes ---------- */
+const themes = { ps5: ["PS5", "Full artwork with a small row of games."], ps4: ["PS4", "Big tiles over moving blue waves."], ps3: ["PS3", "Icons across the top, games in a list."], xbox: ["Xbox", "Square tiles, sharp edges and green."] };
+let theme = "";
+function dress(name) {
+  if (!themes[name]) name = "ps5";
+  if (name === theme) return;
+  theme = name; body.dataset.theme = name;
+  const w = $("#wave"); w.replaceChildren();
+  if (name === "ps4" || name === "ps3") {
+    // Each sheet repeats halfway along, so it can drift sideways forever.
+    const line = (k, off) => { let d = ""; for (let x = 0; x <= 2400; x += 40) { const a = x / 1200 * Math.PI * 2; d += `${x ? "L" : "M"}${x} ${(200 + Math.sin(a + off) * 70 * k + Math.sin(a * 2 + off * 1.7) * 26 * (1.4 - k)).toFixed(1)}`; } return d; };
+    const sheet = (n, draw) => { const box = el("div", { className: "sheet s" + n }); box.innerHTML = `<svg viewBox="0 0 2400 400" preserveAspectRatio="none">${draw}</svg>`; return box; };
+    if (name === "ps4") for (let n = 0; n < 3; n++) w.append(sheet(n, `<path d="${line(1 - n * .22, n * 2.1)}L2400 400L0 400Z"/>`));
+    else for (let n = 0; n < 2; n++) w.append(sheet(n, Array.from({ length: 22 }, (_, i) => `<path style="opacity:${(.08 + .5 * Math.sin(i / 21 * Math.PI) ** 2).toFixed(2)}" d="${line(1 - i * .045, n * 2.4 + i * .055)}"/>`).join("")));
+  }
+  slide(Math.max(0, row.findIndex(g => picked && g.id === picked.id)));
 }
 
 /* ---------- Words ---------- */
@@ -112,7 +131,7 @@ function drawRow() {
       t.dataset.nav = ""; t.setAttribute("aria-label", g.name + (g.running ? ", playing" : ""));
       t.onpointerdown = () => { if (t.classList.contains("on")) t.dataset.ready = "1"; else delete t.dataset.ready; };
       t.onfocus = () => choose(i);
-      t.append(picture(g), el("span", { className: "label", textContent: g.name }));
+      t.append(picture(g), el("span", { className: "label" }, g.name, el("small", { textContent: storeName[g.store] })));
       return t;
     });
     const pic = el("div", { className: "pic plain" });
@@ -129,6 +148,7 @@ function slide(i) {
   const tiles = [...$("#track").children];
   tiles.forEach((t, n) => t.classList.toggle("on", n === i));
   // The chosen tile stays put and the row moves past it, one tile kept in view behind.
+  if (theme === "ps3") { $("#track").style.transform = `translateY(calc(${-i} * (var(--tile) + var(--gap))))`; return; }
   const step = i > 1 ? `calc(${1 - i} * (var(--tile) + var(--gap)))` : "0px";
   $("#track").style.transform = `translateX(${step})`;
 }
@@ -377,6 +397,7 @@ function gameMenu(g = picked, from = $("#more"), at = null) {
 }
 const save = () => post("settings", settings);
 const icons = {
+  themes: '<svg viewBox="0 0 24 24"><path d="M12 3.500a8.500 8.500 0 1 0 0 17c1.300 0 1.900-.9 1.900-1.800 0-1.300-1-1.600-1-2.700 0-1 .8-1.700 1.800-1.700h2.100a3.700 3.700 0 0 0 3.700-3.700c0-4-3.800-7.100-8.500-7.100zM7.500 12h.01M9.500 7.800h.01M14.500 7.800h.01"/></svg>',
   screen: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 20.500h6"/></svg>',
   sound: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>',
   mute: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></svg>',
@@ -393,6 +414,7 @@ const setOpen = () => !$("#setpage").hidden;
 let setTab = "screen", setFrom = null;
 const flip = (key, text, about, not) => ({ text, about, on: not ? !settings[key] : !!settings[key], do: v => { settings[key] = not ? !v : v; save(); } });
 const pages = {
+  themes: ["Themes", () => [{ themes: true }]],
   screen: ["Screen", () => [flip("fullscreen", "Full screen", "F11 also switches this."), flip("stepAside", "Minimise while a game runs", "Tandem comes back when you close the game."), flip("skipIntro", "Opening animation", "Plays each time Tandem starts. Any button skips it.", true)]],
   sound: ["Sound", () => [flip("sounds", "Menu sounds", "Soft sounds as you move around.")]],
   games: ["Games and apps", () => [
@@ -403,7 +425,7 @@ const pages = {
 };
 function openSettings(tab) {
   if (modal()) return;
-  setFrom = document.activeElement; setTab = tab || "screen";
+  setFrom = document.activeElement; setTab = tab || "themes";
   $("#toast").classList.remove("on");
   $("#setlist").replaceChildren(...Object.entries(pages).map(([k, [name]]) => {
     const b = el("button", { onclick: () => { showSettings(k); if (!body.classList.contains("mouse")) $("#setpanel [data-nav]")?.focus(); }, onfocus: () => { if (setTab !== k) { showSettings(k); tick(.9); } } });
@@ -417,6 +439,11 @@ function showSettings(k) {
   document.querySelectorAll("#setlist button").forEach(b => b.toggleAttribute("aria-current", b.dataset.tab === k));
   $("#setpanel").replaceChildren(el("h2", { textContent: pages[k][0] }), ...pages[k][1]().map(i => {
     if (i.note) return el("p", { textContent: i.note });
+    if (i.themes) return el("div", { id: "themes" }, ...Object.entries(themes).map(([k, [name, about]]) => {
+      const b = el("button", { onclick: () => { if (theme === k) return; settings.theme = k; dress(k); save(); tick(); document.querySelectorAll("#themes button").forEach(x => x.setAttribute("aria-pressed", x === b)); } },
+        el("i", { className: "mini " + k }, ...Array.from({ length: 6 }, () => el("i"))), el("b", { textContent: name }), el("small", { textContent: about }));
+      b.dataset.nav = ""; b.setAttribute("aria-pressed", k === theme); return b;
+    }));
     const b = el("button", { onclick: () => { if ("on" in i) { i.on = !i.on; b.setAttribute("aria-checked", i.on); tick(); i.do(i.on); } else i.do(); } }, el("span", {}, i.text, ...(i.about ? [el("small", { textContent: i.about })] : [])));
     b.dataset.nav = "";
     if (i.count) b.append(el("i", { className: "count", textContent: i.count }));
@@ -480,7 +507,7 @@ let booting = Date.now(), loaded = false;
     for (const d of dust) {
       const u = (d.u + t * .035 * d.z) % 1, px = u * W, py = H * (.56 + .13 * Math.sin(u * 5 + t * .7) + .05 * Math.sin(u * 11 - t) + d.v * .2 * (1 + u)), r = d.z * W / 620;
       x.globalAlpha = fade * (.35 + .65 * Math.abs(Math.sin(t * 1.3 + d.s))) * Math.sin(u * Math.PI);
-      const glow = x.createRadialGradient(px, py, 0, px, py, r * 3); glow.addColorStop(0, d.s > 4 ? "#ffe3b0" : "#bcd6ff"); glow.addColorStop(1, "transparent");
+      const glow = x.createRadialGradient(px, py, 0, px, py, r * 3); glow.addColorStop(0, theme === "xbox" ? (d.s > 4 ? "#d7ffd0" : "#5fd35a") : theme === "ps3" ? "#e4e2f2" : theme === "ps4" ? "#9fd0ff" : d.s > 4 ? "#ffe3b0" : "#bcd6ff"); glow.addColorStop(1, "transparent");
       x.fillStyle = glow; x.fillRect(px - r * 3, py - r * 3, r * 6, r * 6);
     }
     requestAnimationFrame(frame);
@@ -833,7 +860,8 @@ function note(freq, at, len, vol) {
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
 }
 function sound(f) { if (!settings.sounds || !navigator.userActivation?.hasBeenActive) return; audio ??= new AudioContext(); audio.resume(); f(); }
-const tick = (k = 1) => sound(() => note(620 * k, 0, .07, .035));
+const pitch = { ps5: 620, ps4: 740, ps3: 1180, xbox: 430 };
+const tick = (k = 1) => sound(() => note((pitch[theme] || 620) * k, 0, theme === "ps3" ? .045 : .07, theme === "ps3" ? .02 : .035));
 const chime = () => sound(() => { note(392, 0, .5, .04); note(587, .08, .6, .04); note(784, .16, .8, .035); });
 
 /* ---------- Arrow keys and controller ---------- */
@@ -844,9 +872,15 @@ function move(dir) {
   const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform,#tune,#center,#setpage") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
   if (!all.includes(here)) return (menuOpen || editing ? all[0] : view === "home" ? tileNow() : view === "hub" ? $("#play") : view === "mods" ? $("#modback") : $("#grid .card") || all[0])?.focus({ preventScroll: true });
   const inRow = here.classList.contains("tile"), side = dir === "left" || dir === "right";
+  if (theme === "ps3" && view === "home" && !menuOpen && !editing) { // the list runs down, the icons run across
+    const t = here[dir === "up" ? "previousElementSibling" : "nextElementSibling"];
+    if (inRow && side) return (dir === "left" ? $("#updates") : "lib" in here.dataset ? $("[data-go=library]") : $("#play")).focus({ preventScroll: true });
+    if (inRow) return (t || (dir === "up" ? $("[data-go=home]") : here)).focus({ preventScroll: true });
+    if (here.closest("#top") && dir === "down" || here.id === "play" && dir === "left") return tileNow()?.focus({ preventScroll: true });
+  }
   if (inRow && side) { (dir === "left" ? here.previousElementSibling : here.nextElementSibling)?.focus({ preventScroll: true }); return; }
   if (menuOpen) { if (!side) all[(all.indexOf(here) + (dir === "down" ? 1 : all.length - 1)) % all.length].focus(); return; }
-  if (inRow && dir === "down") { if (picked && !("lib" in here.dataset)) $("#play").focus(); return; }
+  if (inRow && dir === "down" && theme !== "xbox") { if (picked && !("lib" in here.dataset)) $("#play").focus(); return; }
   if (setOpen() && dir === "left" && here.closest("#setpanel")) return $("#setlist [aria-current]").focus();
   if (setOpen() && dir === "right" && here.closest("#setlist")) return $("#setpanel [data-nav]")?.focus();
   const a = here.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;

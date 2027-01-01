@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.6.0"
+var appVersion = "1.7.0"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -57,10 +57,11 @@ type Game struct {
 }
 
 type Settings struct {
-	Fullscreen bool `json:"fullscreen"`
-	StepAside  bool `json:"stepAside"`
-	SkipIntro  bool `json:"skipIntro"`
-	Sounds     bool `json:"sounds"`
+	Fullscreen bool   `json:"fullscreen"`
+	StepAside  bool   `json:"stepAside"`
+	SkipIntro  bool   `json:"skipIntro"`
+	Sounds     bool   `json:"sounds"`
+	Theme      string `json:"theme"` // ps5, ps4, ps3 or xbox
 }
 
 type epicPlay struct {
@@ -713,6 +714,11 @@ func (a *app) serve() (string, error) {
 			a.mu.Unlock()
 			http.Error(w, "bad request", 400)
 			return
+		}
+		switch next.Theme {
+		case "ps4", "ps3", "xbox":
+		default:
+			next.Theme = "ps5"
 		}
 		a.state.Settings = next
 		a.save()

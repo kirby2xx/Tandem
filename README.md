@@ -10,6 +10,8 @@ Each game has a Mods page that searches GameBanana, Thunderstore and Nexus Mods.
 
 **Best settings** checks your graphics card, processor and screen, shows what it would change, and changes it when you choose Apply. It can do that for BeamNG.drive, Assetto Corsa, Fortnite, Rocket League and Rainbow Six Siege (screen settings only). Other games get advice to set by hand. Your old settings are kept, with a button to put them back.
 
+Settings has four themes: PS5, PS4, PS3 and Xbox styles. Tandem is not made by or connected with Sony or Microsoft.
+
 ## Building
 
 Needs Go 1.26 or newer. Every library is in `vendor/`, including a slightly changed copy of go-webview2 (dark window while loading).
