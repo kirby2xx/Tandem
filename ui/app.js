@@ -84,18 +84,25 @@ const lit = document.createElement("canvas"); lit.width = 24; lit.height = 12;
 function soften(img) { // 1 leaves it alone; a mostly white picture comes down to about .68
   const x = lit.getContext("2d", { willReadFrequently: true });
   x.drawImage(img, 0, 0, 24, 12);
-  const d = x.getImageData(0, 0, 24, 12).data; let sum = 0;
-  for (let i = 0; i < d.length; i += 4) sum += d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11;
+  const d = x.getImageData(0, 0, 24, 12).data, mix = [0, 0, 0]; let sum = 0, all = .001;
+  for (let i = 0; i < d.length; i += 4) {
+    sum += d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11;
+    const hi = Math.max(d[i], d[i + 1], d[i + 2]), w = ((hi - Math.min(d[i], d[i + 1], d[i + 2])) / (hi || 1)) ** 2 * hi;
+    all += w; for (let k = 0; k < 3; k++) mix[k] += d[i + k] * w;
+  }
+  const top = Math.max(...mix) / all || 1; // the picture's strongest colour, at an even strength
+  tone = all > 400 ? `rgb(${mix.map(v => Math.round(v / all / top * 120)).join(" ")})` : "";
   return Math.max(.68, Math.min(1, 1.22 - sum / (d.length / 4) / 255 * .8));
 }
-let layer = 0, wanted = "";
+let layer = 0, wanted = "", tone = "";
 function backdrop(g) {
   const key = art(g, "hero");
   if (wanted === key) return;
   wanted = key;
   const layers = document.querySelectorAll("#backdrop .art");
-  const show = (css, dim = 1) => {
+  const show = (css, dim = 1, hue = "") => {
     if (wanted !== key) return;
+    if (hue) body.style.setProperty("--tone", hue); else body.style.removeProperty("--tone");
     layer ^= 1;
     layers[layer].style.backgroundImage = css;
     layers[layer].style.filter = dim < 1 ? `brightness(${dim.toFixed(2)})` : "";
@@ -103,8 +110,8 @@ function backdrop(g) {
     layers[layer ^ 1].classList.remove("on");
   };
   const h = hue(g.name), img = new Image();
-  img.onload = () => show(`url("${img.src}")`, soften(img));
-  img.onerror = () => show(`radial-gradient(90% 110% at 78% 8%,hsl(${215 + h * .3} 46% 36%),transparent 70%),linear-gradient(200deg,hsl(${225 + h * .3} 40% 20%),#07090e 85%)`);
+  img.onload = () => { const dim = soften(img); show(`url("${img.src}")`, dim, tone); };
+  img.onerror = () => show(`radial-gradient(90% 110% at 78% 8%,hsl(${215 + h * .3} 46% 36%),transparent 70%),linear-gradient(200deg,hsl(${225 + h * .3} 40% 20%),#07090e 85%)`, 1, `hsl(${215 + h * .3} 40% 32%)`);
   img.src = art(g, "hero");
 }
 
@@ -217,7 +224,7 @@ function drawStage(fresh) {
   if (g.installed || g.lastPlayed) facts.push(["day", "Last played", g.running ? "Now" : ago(g.lastPlayed)]);
   if (g.size) facts.push(["drive", "On your drive", size(g.size)]);
   if (launching && (g.running || !waiting)) endLaunch();
-  $("#facts").replaceChildren(...facts.map(([pic, k, v]) => { const d = el("div"); d.innerHTML = icons[pic]; d.append(el("dt", { textContent: k }), el("dd", { textContent: v })); return d; }));
+  $("#facts").replaceChildren(...facts.map(([, k, v]) => { const d = el("div"); d.append(el("dt", { textContent: k }), el("dd", { textContent: v })); return d; }));
   if (fresh) { stage.classList.remove("swap"); void stage.offsetWidth; stage.classList.add("swap"); }
 }
 const tests = {
@@ -240,7 +247,7 @@ function drawFilters() {
 }
 const inFolder = () => filter.startsWith("f:"), folderNow = () => folders.find(f => "f:" + f.id === filter);
 const matches = g => inFolder() ? !g.hidden && !!folderNow()?.games.includes(g.id) : tests[filter][1](g);
-function showOnly(k) { filter = k; drawFilters(); drawFolders(); drawGrid(); $("#grid").scrollTop = 0; tick(); }
+function showOnly(k) { filter = k; drawFilters(); drawFolders(); drawGrid(); $("#grid").scrollTop = 0; }
 const dots = '<svg viewBox="0 0 24 24" class="solid"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';
 function drawFolders() {
   const had = document.activeElement?.dataset?.folder;
@@ -302,7 +309,7 @@ function go(where, focus = true) {
   hints();
 }
 const tileNow = () => $("#track .tile.on") || $("#track .tile");
-function open(id) { chosen = ""; picked = games.find(g => g.id === id); drawStage(true); go("hub"); tick(1.3); }
+function open(id) { chosen = ""; picked = games.find(g => g.id === id); drawStage(true); go("hub"); }
 function back() {
   if (draft) return closeEditor();
   if (keyOpen()) return closeKey();
@@ -361,6 +368,13 @@ async function rescan() {
 }
 
 /* ---------- Menus ---------- */
+const menuIcons = [
+  [/^Play$/, '<svg viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z"/></svg>'], [/^(Install|Update|Check)/, '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/></svg>'],
+  [/^(Pin|Unpin)/, '<svg viewBox="0 0 24 24"><path d="M9 4h6l-.700 6 3.200 3.500h-11L9.700 10zM12 13.500V20"/></svg>'], [/^Best settings/, '<svg viewBox="0 0 24 24"><path d="M5.600 18.500a8.500 8.500 0 1 1 12.800 0M12 13l3.800-4"/><circle cx="12" cy="13" r="1.200"/></svg>'],
+  [/^Mods/, '<svg viewBox="0 0 24 24"><path d="M12 3.500 20 8v8l-8 4.500L4 16V8zM4 8l8 4.500L20 8M12 12.500v8"/></svg>'], [/^(Folders|Open game folder)/, '<svg viewBox="0 0 24 24"><path d="M3.500 7a2 2 0 0 1 2-2h4l2.200 2.500h6.800a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>'],
+  [/^Change pictures/, '<svg viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.500"/><path d="m4 17 5-4 3.500 2.500L16 12l4.500 4"/></svg>'], [/^(Hide|Show)/, '<svg viewBox="0 0 24 24"><path d="M3 12s3.300-6 9-6 9 6 9 6-3.300 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.600"/></svg>'],
+  [/^(Edit|Rename)/, '<svg viewBox="0 0 24 24"><path d="m5 19 .900-4L16 5l3 3L9 18z"/></svg>'], [/^(Uninstall|Remove from Tandem|Delete)/, '<svg viewBox="0 0 24 24"><path d="M5 7h14M9.500 7V4.500h5V7M7 7l.800 12.500h8.400L17 7M10.300 10.500v5.500M13.700 10.500v5.500"/></svg>']
+];
 let opener = null;
 function menu(from, items, at) {
   opener = from; $("#toast").classList.remove("on");
@@ -368,7 +382,8 @@ function menu(from, items, at) {
   m.replaceChildren(...items.map(i => {
     if (i === "-") return el("hr");
     if (i.note) return el("p", { textContent: i.note, className: i.head ? "head" : "" });
-    const b = el("button", { onclick: async () => { if ("on" in i) { i.on = !i.on; b.setAttribute("aria-checked", i.on); tick(); i.do(i.on); } else { closeMenu(); i.do(); } } }, i.text);
+    const b = el("button", { onclick: async () => { if ("on" in i) { i.on = !i.on; b.setAttribute("aria-checked", i.on); i.do(i.on); } else { closeMenu(); i.do(); } } }, el("span", { textContent: i.text }));
+    const pic = menuIcons.find(([re]) => re.test(i.text)); if (pic) b.insertAdjacentHTML("afterbegin", pic[1]);
     b.dataset.nav = ""; b.setAttribute("role", "on" in i ? "menuitemcheckbox" : "menuitem");
     if (i.count) b.append(el("i", { className: "count", textContent: i.count }));
     if ("on" in i) { b.setAttribute("aria-checked", i.on); b.append(el("i", { className: "switch" })); }
@@ -426,17 +441,39 @@ const flip = (key, text, about, not) => ({ text, about, on: not ? !settings[key]
 const pages = {
   themes: ["Themes", () => [{ themes: true }]],
   screen: ["Screen", () => [flip("fullscreen", "Full screen", "F11 also switches this."), flip("stepAside", "Minimise while a game runs", "Tandem comes back when you close the game."), flip("skipIntro", "Opening animation", "Plays each time Tandem starts. Any button skips it.", true)]],
-  sound: ["Sound", () => [flip("sounds", "Menu sounds", "Soft sounds as you move around."),
+  sound: ["Sound", () => [
+    flip("sounds", "Menu sounds", "Sounds as you move around and choose things."),
+    { slide: "soundVolume", text: "Menu sound volume", at: volume("soundVolume", 50), done: () => tick(1.25, "open") },
     flip("noMusic", "Background music", "Each theme has its own. It pauses while you play or use another window.", true),
-    { text: "Music volume", value: levels[settings.musicLevel || 2], do: () => { settings.musicLevel = (settings.musicLevel || 2) % 3 + 1; save(); redraw(); } },
-    { text: "Use your own music", about: settings.musicFile ? file(settings.musicFile) : "Plays a file from your PC instead, in every theme.", do: async () => { const p = await post("pick", { kind: "music" }); if (!p?.path) return; ownBroken = ""; settings.musicFile = p.path; settings.noMusic = false; if (await save()) { if (own) own.file = ""; redraw(); } } },
-    ...(settings.musicFile ? [{ text: "Go back to the theme's music", do: () => { settings.musicFile = ""; save(); redraw(); } }] : [])]],
+    { slide: "musicVolume", text: "Music volume", at: Math.round(loudness() * 100) },
+    { title: "Your own sounds" },
+    { note: "Choose a file from your PC for any of these. MP3, WAV, OGG, FLAC and M4A all work, and your files stay on your PC." },
+    { text: "Background music", about: settings.musicFile ? file(settings.musicFile) : "The theme's music", value: settings.musicFile ? "Change" : "Choose", do: () => chooseSound("music"), clear: settings.musicFile && (() => { settings.musicFile = ""; save(); redraw(); }) },
+    ...Object.entries(moments).map(([k, [name]]) => { const own = settings.soundFiles?.[k]; return { text: name, about: own ? file(own) : k === "start" ? "No sound" : "Tandem's sound", value: own ? "Change" : "Choose", do: () => chooseSound(k),
+      hear: (own || k !== "start") && (() => { if (!settings.sounds) return toast("Menu sounds are off. Turn them on to hear this."); k === "launch" ? chime() : k === "start" ? playSample(k) : tick({ move: 1, open: 1.25, back: .72 }[k], k); }),
+      clear: own && (async () => { delete settings.soundFiles[k]; await save(); await readSample(k); redraw(); }) }; })]],
   games: ["Games and apps", () => [
     ...["steam", "epic"].filter(s => problems[s]).map(s => ({ note: `${s === "steam" ? "Steam" : "The Epic Games Launcher"} ${problems[s] === "missing" ? "wasn't found on this PC" : "couldn't be read"}, so its games aren't listed.` })),
     { text: "Add a game or app", about: "For anything that isn't from one of your stores.", do: () => { closeSettings(); addGame(); } }, { text: "Refresh library", about: "Looks for games you've installed or removed.", do: rescan }]],
   updates: ["Updates", () => updateItems().filter(i => i !== "-")],
   power: ["Tandem", () => [{ note: "Version " + version }, { text: "Minimise Tandem", do: () => { closeSettings(); post("window", { action: "minimize" }); } }, { text: "Quit Tandem", do: () => post("window", { action: "quit" }) }]]
 };
+async function chooseSound(kind) {
+  const p = await post("pick", { kind: "music" });
+  if (!p?.path) return;
+  if (!/\.(mp3|m4a|aac|ogg|opus|flac|wav)$/i.test(p.path)) return toast("Tandem can't play that kind of file. Choose an MP3, WAV, OGG, FLAC or M4A.");
+  if (kind === "music") { ownBroken = ""; settings.musicFile = p.path; settings.noMusic = false; if (await save()) { if (own) own.file = ""; redraw(); } return; }
+  const before = settings.soundFiles?.[kind];
+  settings.soundFiles = { ...settings.soundFiles, [kind]: p.path };
+  if (!await save()) return;
+  delete samples[kind];
+  if (!await readSample(kind)) {
+    if (before) settings.soundFiles[kind] = before; else delete settings.soundFiles[kind];
+    await save(); delete samples[kind]; await readSample(kind); redraw();
+    return toast("Tandem couldn't play that file, so nothing was changed.");
+  }
+  redraw(); playSample(kind);
+}
 function openSettings(tab) {
   if (modal()) return;
   setFrom = document.activeElement; setTab = tab || "themes";
@@ -454,17 +491,27 @@ function showSettings(k) {
   document.querySelectorAll("#setlist button").forEach(b => b.toggleAttribute("aria-current", b.dataset.tab === k));
   $("#setpanel").replaceChildren(el("h2", { textContent: pages[k][0] }), ...pages[k][1]().map(i => {
     if (i.note) return el("p", { textContent: i.note });
+    if (i.title) return el("h3", { textContent: i.title });
+    if (i.slide) {
+      const out = el("b", { textContent: i.at + "%" }), bar = el("input", { type: "range", min: 0, max: 100, step: 5, value: i.at });
+      const paint = () => { bar.style.setProperty("--at", bar.value + "%"); out.textContent = bar.value === "0" ? "Off" : bar.value + "%"; };
+      bar.oninput = () => { settings[i.slide] = +bar.value; paint(); clearTimeout(bar.wait); bar.wait = setTimeout(() => { save(); i.done?.(); }, 220); };
+      bar.dataset.nav = ""; bar.setAttribute("aria-label", i.text); paint();
+      return el("label", { className: "slide" }, el("span", { textContent: i.text }), bar, out);
+    }
     if (i.themes) return el("div", { id: "themes" }, ...Object.entries(themes).map(([k, [name, about]]) => {
-      const b = el("button", { onclick: () => { if (theme === k) return; settings.theme = k; if (document.startViewTransition) document.startViewTransition(() => dress(k)); else dress(k); save(); tick(); document.querySelectorAll("#themes button").forEach(x => x.setAttribute("aria-pressed", x === b)); } },
+      const b = el("button", { onclick: () => { if (theme === k) return; settings.theme = k; if (document.startViewTransition) document.startViewTransition(() => dress(k)); else dress(k); save(); document.querySelectorAll("#themes button").forEach(x => x.setAttribute("aria-pressed", x === b)); } },
         el("i", { className: "mini " + k }, ...Array.from({ length: 6 }, () => el("i"))), el("b", { textContent: name }), el("small", { textContent: about }));
       b.dataset.nav = ""; b.setAttribute("aria-pressed", k === theme); return b;
     }));
-    const b = el("button", { onclick: () => { if ("on" in i) { i.on = !i.on; b.setAttribute("aria-checked", i.on); tick(); i.do(i.on); } else i.do(); } }, el("span", {}, i.text, ...(i.about ? [el("small", { textContent: i.about })] : [])));
+    const b = el("button", { onclick: () => { if ("on" in i) { i.on = !i.on; b.setAttribute("aria-checked", i.on); i.do(i.on); } else i.do(); } }, el("span", {}, i.text, ...(i.about ? [el("small", { textContent: i.about })] : [])));
     b.dataset.nav = "";
     if (i.count) b.append(el("i", { className: "count", textContent: i.count }));
     if (i.value) b.append(el("b", { textContent: i.value }));
     if ("on" in i) { b.setAttribute("role", "switch"); b.setAttribute("aria-checked", i.on); b.append(el("i", { className: "switch" })); }
-    return b;
+    if (!("hear" in i) && !("clear" in i)) return b;
+    const extra = (on, name, pic, run) => { if (!on) return ""; const x = el("button", { className: "round" + (name === "Play" ? " hear" : ""), title: name, onclick: run }); x.innerHTML = pic; x.dataset.nav = ""; x.setAttribute("aria-label", `${name}: ${i.text}`); return x; };
+    return el("div", { className: "pair" }, b, extra(i.hear, "Play", menuIcons[0][1], i.hear), extra(i.clear, "Remove your file", '<svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>', i.clear));
   }));
 }
 function closeSettings() { $("#setpage").hidden = true; body.classList.remove("covered"); (setFrom?.isConnected && setFrom.offsetParent && setFrom !== body ? setFrom : tileNow())?.focus({ preventScroll: true }); }
@@ -487,7 +534,7 @@ function openCenter() {
   $("#icons").replaceChildren(...list.map(([k, name, run]) => {
     const b = el("button", { onclick: () => {
       if (run) { closeCenter(); return run(); }
-      settings.sounds = !settings.sounds; save(); b.innerHTML = icons[settings.sounds ? "sound" : "mute"]; label(settings.sounds ? "Sounds on" : "Sounds off"); tick();
+      settings.sounds = !settings.sounds; save(); b.innerHTML = icons[settings.sounds ? "sound" : "mute"]; label(settings.sounds ? "Sounds on" : "Sounds off");
     } });
     const label = t => { b.append(el("span", { textContent: t })); b.setAttribute("aria-label", t); };
     b.innerHTML = icons[k]; label(name); b.dataset.nav = "";
@@ -495,7 +542,7 @@ function openCenter() {
     return b;
   }));
   $("#center").hidden = $("#scrim").hidden = false; body.classList.add("centered");
-  $("#icons button").focus(); tick(.75);
+  $("#icons button").focus();
 }
 function closeCenter() { $("#center").hidden = $("#scrim").hidden = true; body.classList.remove("centered"); (centerFrom?.isConnected && centerFrom.offsetParent && centerFrom.id !== "handle" && centerFrom !== body ? centerFrom : view === "home" ? tileNow() : view === "hub" ? $("#play") : $("#grid .card"))?.focus({ preventScroll: true }); }
 
@@ -711,7 +758,7 @@ async function openMods(g) {
   $("#modtitle").textContent = `Mods for ${g.name.replace(/[™®©]/g, "")}`;
   $("#modwarn").hidden = !strict.test(g.name);
   $("#modwarn").textContent = `${g.name.replace(/[™®©]/g, "")} uses anti-cheat. Changing its files or using mods online can get your account banned.`;
-  drawStage(false); drawTools(); go("mods"); tick(1.3);
+  drawStage(false); drawTools(); go("mods");
   loadMods();
   try { modInfo = await get("modsinfo?id=" + encodeURIComponent(g.id)); drawTools(); } catch { /* the buttons just stay hidden */ }
 }
@@ -747,7 +794,7 @@ function chooseSite() {
 function drawMods() {
   const hadSite = document.activeElement?.dataset?.site, hadSort = document.activeElement?.dataset?.sort, all = Object.keys(modPages).length === 3;
   $("#modsites").replaceChildren(...Object.entries(sites).filter(([s]) => modPages[s] && modPages[s].state !== "none").map(([s, name]) => {
-    const p = modPages[s], b = el("button", { className: "chip", onclick: () => { modSite = s; sitePicked = true; drawMods(); $("#modgrid").scrollTop = 0; tick(); } }, name);
+    const p = modPages[s], b = el("button", { className: "chip", onclick: () => { modSite = s; sitePicked = true; drawMods(); $("#modgrid").scrollTop = 0; } }, name);
     if (p.state === "ok") b.append(el("span", { textContent: p.total.toLocaleString() }));
     b.dataset.nav = ""; b.dataset.site = s; b.setAttribute("aria-pressed", s === modSite);
     return b;
@@ -832,7 +879,7 @@ function drawTune() {
   if (had) $(`#tunegoals [data-goal=${had}]`).focus();
   const out = [], n = p.changes.length;
   if (n) {
-    out.push(el("table", {}, el("tbody", {}, ...p.changes.map(c => el("tr", {}, el("th", { scope: "row", textContent: c.label }), el("td", { textContent: c.from }), el("td", { textContent: "→" }), el("td", { textContent: c.to }))))));
+    out.push(el("table", { className: n > 9 ? "many" : "" }, el("tbody", {}, ...p.changes.map(c => el("tr", {}, el("th", { scope: "row", textContent: c.label }), el("td", { textContent: c.from }), el("td", { textContent: "→" }), el("td", { textContent: c.to }))))));
     if (p.same) out.push(el("p", { textContent: p.same === 1 ? "1 other setting is already right." : `${p.same} other settings are already right.` }));
   } else if (p.missing) out.push(el("p", { className: "lead", textContent: `${g.name} hasn't saved any settings yet. Open it once, close it, then come back here.` }));
   else if (p.edits) out.push(el("p", { className: "lead", textContent: "Nothing to change. Everything Tandem can set here is already right for this choice." }));
@@ -869,15 +916,45 @@ function toast(text) { const t = $("#toast"); t.textContent = text; t.classList.
 
 /* ---------- Sound ---------- */
 let audio;
+const volume = (key, usual) => settings[key] ?? usual;
+function speaker() { if (!speaker.g || speaker.g.context !== audio) { speaker.g = audio.createGain(); speaker.g.connect(audio.destination); } speaker.g.gain.value = volume("soundVolume", 50) / 50; return speaker.g; }
 function note(freq, at, len, vol) {
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
   o.type = "sine"; o.frequency.value = freq;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + len);
-  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+  o.connect(g).connect(speaker()); o.start(t); o.stop(t + len);
 }
-function sound(f) { if (!settings.sounds || !navigator.userActivation?.hasBeenActive) return; audio ??= new AudioContext(); audio.resume(); f(); }
+function sound(f) { if (!settings.sounds || !volume("soundVolume", 50)) return; audio ??= new AudioContext(); if (audio.state !== "running" && !navigator.userActivation?.hasBeenActive) return; audio.resume(); f(); }
+
+/* The player's own sounds, one file for each moment */
+const moments = { move: ["Moving around", 2], open: ["Selecting", 3], back: ["Going back", 3], launch: ["Starting a game", 15], start: ["Opening Tandem", 20] };
+const samples = {}; // moment -> { path, buf, src }
+async function readSample(kind) {
+  const path = settings.soundFiles?.[kind];
+  if (!path) { delete samples[kind]; return null; }
+  if (samples[kind]?.path === path) return samples[kind].ready;
+  const s = samples[kind] = { path };
+  s.ready = (async () => {
+    try { const r = await fetch(`/sound/${kind}?${Date.now()}`); if (!r.ok) throw r.status; audio ??= new AudioContext(); s.buf = await audio.decodeAudioData(await r.arrayBuffer()); return s; }
+    catch { s.bad = true; return null; }
+  })();
+  return s.ready;
+}
+const readSamples = () => Promise.all(Object.keys(moments).map(readSample));
+function playSample(kind) {
+  const s = samples[kind];
+  if (!s?.buf) return false;
+  sound(() => {
+    const t = audio.currentTime, src = audio.createBufferSource(), g = audio.createGain(), len = Math.min(s.buf.duration, moments[kind][1]);
+    try { s.src?.stop(); } catch { /* already over */ }
+    src.buffer = s.buf; src.connect(g).connect(speaker()); s.src = src;
+    g.gain.setValueAtTime(.6, t); g.gain.setValueAtTime(.6, t + len * .85); g.gain.linearRampToValueAtTime(0, t + len);
+    src.start(t); src.stop(t + len);
+  });
+  return true;
+}
 const pitch = { ps5: 620, ps4: 740, ps3: 1180, xbox: 430 };
-const tick = (k = 1) => sound(() => note((pitch[theme] || 620) * k, 0, theme === "ps3" ? .045 : .07, theme === "ps3" ? .02 : .035));
+const tick = (k = 1, kind = "move") => playSample(kind) || sound(() => note((pitch[theme] || 620) * k, 0, theme === "ps3" ? .045 : .07, theme === "ps3" ? .02 : .035));
 /* ---------- Music ---------- */
 // Written for Tandem and made live, so there are no recordings. Notes are MIDI numbers.
 // Each theme: its chords, how long one lasts, the pad's sound, and notes the bells may choose from.
@@ -916,7 +993,7 @@ function bar(c, out, room, name, n, t) { // one chord and the bells over it; ret
   return t + s.len;
 }
 let band = null, own = null, ownBroken = "";
-const levels = ["", "Quiet", "Medium", "Loud"], loudness = () => [0, .3, .6, 1][settings.musicLevel || 2];
+const loudness = () => volume("musicVolume", [0, 30, 60, 100][settings.musicLevel || 2]) / 100;
 const wantMusic = () => "theme" in settings && !settings.noMusic && !launching && !document.hidden && document.hasFocus() && !body.classList.contains("playing");
 function stopBand(b, secs) { b.gone = true; const g = b.main.gain, t = b.c.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + secs); setTimeout(() => b.c.close(), secs * 1000 + 200); }
 function music() {
@@ -943,7 +1020,7 @@ function music() {
 }
 setInterval(music, 120);
 
-const chime = () => sound(() => { note(392, 0, .5, .04); note(587, .08, .6, .04); note(784, .16, .8, .035); });
+const chime = () => playSample("launch") || sound(() => { note(392, 0, .5, .04); note(587, .08, .6, .04); note(784, .16, .8, .035); });
 
 /* ---------- Arrow keys and controller ---------- */
 function move(dir) {
@@ -962,6 +1039,7 @@ function move(dir) {
   if (inRow && side) { (dir === "left" ? here.previousElementSibling : here.nextElementSibling)?.focus({ preventScroll: true }); return; }
   if (menuOpen) { if (!side) all[(all.indexOf(here) + (dir === "down" ? 1 : all.length - 1)) % all.length].focus(); return; }
   if (inRow && dir === "down" && theme !== "xbox") { if (picked && !("lib" in here.dataset)) $("#play").focus(); return; }
+  if (here.type === "range" && side) { dir === "left" ? here.stepDown() : here.stepUp(); here.oninput(); return; }
   if (setOpen() && dir === "left" && here.closest("#setpanel")) return $("#setlist [aria-current]").focus();
   if (setOpen() && dir === "right" && here.closest("#setlist")) return $("#setpanel [data-nav]")?.focus();
   const a = here.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
@@ -977,7 +1055,7 @@ function move(dir) {
   if (!best) return;
   if (best.classList.contains("tile")) best = tileNow();
   best.focus({ preventScroll: true });
-  if (best.matches(".card,.mod,#moremods")) best.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (best.matches(".card,.mod,#moremods,#setpanel *")) best.scrollIntoView({ block: "nearest", behavior: "smooth" });
   if (!best.classList.contains("tile")) tick(.9);
 }
 function press() { const e = document.activeElement; if (e.classList.contains("tile") && !("lib" in e.dataset)) play(); else if (e !== body) e.click(); }
@@ -991,7 +1069,7 @@ addEventListener("keydown", e => {
   }
   const typing = e.target.matches?.("input"), dir = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[e.key];
   if (dir && !(typing && (dir === "left" || dir === "right"))) { e.preventDefault(); return move(dir); }
-  if (e.key === "Escape") { e.preventDefault(); return back(); }
+  if (e.key === "Escape") { e.preventDefault(); tick(.72, "back"); return back(); }
   if (e.key === "F11") { e.preventDefault(); settings.fullscreen = !settings.fullscreen; return void save(); }
   if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) { e.preventDefault(); return void rescan(); }
   if (typing && e.target.id === "mq") { if (e.key === "Enter") { e.preventDefault(); $("#modgrid .mod:not(.ghost)")?.focus(); } return; }
@@ -999,6 +1077,13 @@ addEventListener("keydown", e => {
   if (e.key === "/" || (e.ctrlKey && e.key.toLowerCase() === "f")) { e.preventDefault(); if (view === "mods") return $("#mq").focus(); return toLibrary(true); }
   if (e.key === "Enter" && e.target.classList?.contains("tile") && !("lib" in e.target.dataset)) { e.preventDefault(); if (!e.repeat) play(); return; }
   if (e.key === "Tab") body.classList.remove("mouse");
+});
+// One sound for choosing something and one for going back, wherever it happens.
+const leaving = "#back,#setback,#modback,#tuneclose,#askno,#keycancel,#edcancel";
+addEventListener("click", e => {
+  const b = e.target.closest?.("button[data-nav]");
+  if (!b || b.matches("#play,.tile:not([data-lib]),.hear")) return;
+  b.matches(leaving) ? tick(.72, "back") : tick(1.25, "open");
 });
 addEventListener("contextmenu", e => {
   if (e.target.matches?.("input")) return;
@@ -1059,7 +1144,7 @@ function pads() {
       if (arrow) move(k);
       else if (k === "ok") press();
       else if (modal() && k !== "no") continue;
-      else if (k === "no") back();
+      else if (k === "no") { tick(.72, "back"); back(); }
       else if (k === "more") { if (!$("#menu").hidden) closeMenu(); else if (view === "mods") return requestAnimationFrame(pads); else if (view !== "library") gameMenu(); else { const c = document.activeElement, g = games.find(g => g.id === c.dataset.id); if (g) gameMenu(g, c); } }
       else if (k === "find") { if (view === "mods") $("#mq").focus(); else toLibrary(true); }
       else if (k === "menu") { closeMenu(); openSettings(); }
@@ -1088,5 +1173,5 @@ document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFor(
 const clock = () => { $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
 clock(); setInterval(clock, 5000); setInterval(poll, 2000);
 addEventListener("focus", () => { if (Date.now() - lastScan > 15e3) load(true).catch(() => {}); });
-get("address").then(a => { base = a; return load(false); }).then(() => { lastScan = Date.now(); loaded = true; go("home"); setTimeout(endBoot, settings.skipIntro ? 0 : Math.max(0, 2300 - (Date.now() - booting))); checkTandem(false); setInterval(() => checkTandem(false), 6 * 3600e3); }).catch(() => { loaded = true; endBoot(); toast("Couldn't load your library. Close Tandem and open it again."); });
+get("address").then(a => { base = a; return load(false); }).then(() => { lastScan = Date.now(); loaded = true; readSamples().then(() => playSample("start")); go("home"); setTimeout(endBoot, settings.skipIntro ? 0 : Math.max(0, 2300 - (Date.now() - booting))); checkTandem(false); setInterval(() => checkTandem(false), 6 * 3600e3); }).catch(() => { loaded = true; endBoot(); toast("Couldn't load your library. Close Tandem and open it again."); });
 requestAnimationFrame(pads);

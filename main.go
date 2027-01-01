@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.8.0"
+var appVersion = "1.9.0"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -57,14 +57,17 @@ type Game struct {
 }
 
 type Settings struct {
-	Fullscreen bool   `json:"fullscreen"`
-	StepAside  bool   `json:"stepAside"`
-	SkipIntro  bool   `json:"skipIntro"`
-	Sounds     bool   `json:"sounds"`
-	Theme      string `json:"theme"` // ps5, ps4, ps3 or xbox
-	NoMusic    bool   `json:"noMusic"`
-	MusicLevel int    `json:"musicLevel"` // 1 quiet, 2 medium, 3 loud
-	MusicFile  string `json:"musicFile"`  // the player's own music, if they chose any
+	Fullscreen  bool              `json:"fullscreen"`
+	StepAside   bool              `json:"stepAside"`
+	SkipIntro   bool              `json:"skipIntro"`
+	Sounds      bool              `json:"sounds"`
+	Theme       string            `json:"theme"` // ps5, ps4, ps3 or xbox
+	NoMusic     bool              `json:"noMusic"`
+	MusicLevel  int               `json:"musicLevel"`  // 1 quiet, 2 medium, 3 loud
+	MusicFile   string            `json:"musicFile"`   // the player's own music, if they chose any
+	MusicVolume *int              `json:"musicVolume"` // 0 to 100, nil until the slider is used
+	SoundVolume *int              `json:"soundVolume"`
+	SoundFiles  map[string]string `json:"soundFiles"` // own sounds: move, open, back, launch, start
 }
 
 type epicPlay struct {
@@ -713,10 +716,24 @@ func (a *app) serve() (string, error) {
 		a.mu.Lock()
 		before := a.state.Settings
 		next := before
+		next.SoundFiles = nil // decoded fresh, so the saved map is never changed in place
 		if err := read(r, &next); err != nil {
 			a.mu.Unlock()
 			http.Error(w, "bad request", 400)
 			return
+		}
+		if next.SoundFiles == nil {
+			next.SoundFiles = before.SoundFiles
+		}
+		for k, f := range next.SoundFiles {
+			if !soundKinds[k] || !isMusic(f) {
+				delete(next.SoundFiles, k)
+			}
+		}
+		for _, v := range []*int{next.MusicVolume, next.SoundVolume} {
+			if v != nil {
+				*v = min(100, max(0, *v))
+			}
 		}
 		if next.MusicLevel < 1 || next.MusicLevel > 3 {
 			next.MusicLevel = 2
@@ -747,6 +764,17 @@ func (a *app) serve() (string, error) {
 		case "quit":
 			go func() { time.Sleep(80 * time.Millisecond); a.h.quit() }()
 		}
+	})
+	m.HandleFunc("GET /sound/{kind}", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		f := a.state.Settings.SoundFiles[r.PathValue("kind")]
+		a.mu.Unlock()
+		if !isMusic(f) {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeFile(w, r, f)
 	})
 	m.HandleFunc("GET /music", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
@@ -829,7 +857,9 @@ func main() {
 	run()
 }
 
-// isMusic reports whether a file is one Tandem will play as background music.
+var soundKinds = map[string]bool{"move": true, "open": true, "back": true, "launch": true, "start": true}
+
+// isMusic reports whether a file is one Tandem will play.
 func isMusic(p string) bool {
 	switch strings.ToLower(filepath.Ext(p)) {
 	case ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav":

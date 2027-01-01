@@ -153,7 +153,7 @@ func (h *winHost) pick(kind string) (string, error) {
 	case "picture":
 		title, filter = "Choose a picture", "Pictures\x00*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp\x00\x00"
 	case "music":
-		title, filter = "Choose your music", "Music\x00*.mp3;*.m4a;*.aac;*.ogg;*.opus;*.flac;*.wav\x00\x00"
+		title, filter = "Choose a sound file", "Sound files\x00*.mp3;*.m4a;*.aac;*.ogg;*.opus;*.flac;*.wav\x00\x00"
 	case "file":
 		title, filter = "Choose a game file", "All files\x00*.*\x00\x00"
 	}
