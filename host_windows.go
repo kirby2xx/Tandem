@@ -152,6 +152,8 @@ func (h *winHost) pick(kind string) (string, error) {
 	switch kind {
 	case "picture":
 		title, filter = "Choose a picture", "Pictures\x00*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp\x00\x00"
+	case "music":
+		title, filter = "Choose your music", "Music\x00*.mp3;*.m4a;*.aac;*.ogg;*.opus;*.flac;*.wav\x00\x00"
 	case "file":
 		title, filter = "Choose a game file", "All files\x00*.*\x00\x00"
 	}
@@ -562,6 +564,8 @@ func run() {
 	if err != nil {
 		fail("Tandem couldn't start its local page: " + err.Error())
 	}
+	// Lets the background music begin with the opening scene, before the first click.
+	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
 	h.view = webview2.NewWithOptions(webview2.WebViewOptions{
 		AutoFocus: true,
 		DataPath:  filepath.Join(dir, "webview"),

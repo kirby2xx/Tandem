@@ -80,22 +80,31 @@ function picture(g, lazy) {
   if (g.running) box.append(el("i", { className: "live" }));
   return box;
 }
+const lit = document.createElement("canvas"); lit.width = 24; lit.height = 12;
+function soften(img) { // 1 leaves it alone; a mostly white picture comes down to about .68
+  const x = lit.getContext("2d", { willReadFrequently: true });
+  x.drawImage(img, 0, 0, 24, 12);
+  const d = x.getImageData(0, 0, 24, 12).data; let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11;
+  return Math.max(.68, Math.min(1, 1.22 - sum / (d.length / 4) / 255 * .8));
+}
 let layer = 0, wanted = "";
 function backdrop(g) {
   const key = art(g, "hero");
   if (wanted === key) return;
   wanted = key;
   const layers = document.querySelectorAll("#backdrop .art");
-  const show = css => {
+  const show = (css, dim = 1) => {
     if (wanted !== key) return;
     layer ^= 1;
     layers[layer].style.backgroundImage = css;
+    layers[layer].style.filter = dim < 1 ? `brightness(${dim.toFixed(2)})` : "";
     layers[layer].classList.add("on");
     layers[layer ^ 1].classList.remove("on");
   };
   const h = hue(g.name), img = new Image();
-  img.onload = () => show(`url("${img.src}")`);
-  img.onerror = () => show(`radial-gradient(90% 110% at 78% 8%,hsl(${h} 46% 34%),transparent 70%),linear-gradient(200deg,hsl(${(h + 40) % 360} 42% 20%),#07090e 85%)`);
+  img.onload = () => show(`url("${img.src}")`, soften(img));
+  img.onerror = () => show(`radial-gradient(90% 110% at 78% 8%,hsl(${215 + h * .3} 46% 36%),transparent 70%),linear-gradient(200deg,hsl(${225 + h * .3} 40% 20%),#07090e 85%)`);
   img.src = art(g, "hero");
 }
 
@@ -120,9 +129,10 @@ function drawEmpty() {
     el("h1", { textContent: both ? "Steam and Epic aren't on this PC yet" : "No games here yet" }),
     el("p", { textContent: both ? "Install Steam or the Epic Games Launcher and sign in. Your games will show up here." : "Install a game from Steam or Epic and it will show up here." }), again);
 }
+const about = g => [storeName[g.store], g.pinned && "Pinned", g.updatePending && "Update available", !g.installed && "Not installed"].filter(Boolean).join("  ·  ");
 let rowKey = "";
 function drawRow() {
-  const key = JSON.stringify(row.map(g => [g.id, g.name, g.rev, g.running]));
+  const key = JSON.stringify(row.map(g => [g.id, g.name, g.rev, g.running, about(g)]));
   if (key !== rowKey) {
     rowKey = key;
     const had = $("#row").contains(document.activeElement);
@@ -131,7 +141,7 @@ function drawRow() {
       t.dataset.nav = ""; t.setAttribute("aria-label", g.name + (g.running ? ", playing" : ""));
       t.onpointerdown = () => { if (t.classList.contains("on")) t.dataset.ready = "1"; else delete t.dataset.ready; };
       t.onfocus = () => choose(i);
-      t.append(picture(g), el("span", { className: "label" }, g.name, el("small", { textContent: storeName[g.store] })));
+      t.append(picture(g), el("span", { className: "label" }, g.name, el("small", { textContent: about(g) })));
       return t;
     });
     const pic = el("div", { className: "pic plain" });
@@ -179,6 +189,7 @@ function tidyLogo(img) {
 }
 let settle;
 function drawStage(fresh) {
+  body.classList.toggle("playing", games.some(g => g.running));
   const g = picked, stage = $("#stage");
   stage.style.visibility = g ? "" : "hidden";
   if (!g) return;
@@ -192,11 +203,7 @@ function drawStage(fresh) {
     probe.onload = () => { const clean = tidyLogo(probe); if (clean && picked?.id === g.id) { logo.src = clean; logo.hidden = false; stage.classList.add("haslogo"); } };
     probe.src = src;
   }
-  const bits = [storeName[g.store]];
-  if (g.pinned) bits.push("Pinned");
-  if (g.updatePending) bits.push("Update available");
-  if (!g.installed) bits.push("Not installed");
-  $("#meta").textContent = bits.join("  ·  ");
+  $("#meta").textContent = about(g);
   const p = $("#play"), wait = g.installed && waiting?.id === g.id && !g.running;
   p.className = g.running ? "live-now" : wait ? "wait" : "";
   p.firstChild.textContent = g.running ? "Playing now" : wait ? "Starting…" : g.installed ? "Play" : "Install";
@@ -206,11 +213,11 @@ function drawStage(fresh) {
   patch.hidden = !(g.installed && g.updatePending) || g.running;
   if (patch.hidden && had) p.focus();
   const facts = [];
-  if (g.minutes > 0) facts.push(["Time played", time(g.minutes)]);
-  if (g.installed || g.lastPlayed) facts.push(["Last played", g.running ? "Now" : ago(g.lastPlayed)]);
-  if (g.size) facts.push(["On your drive", size(g.size)]);
+  if (g.minutes > 0) facts.push(["clock", "Time played", time(g.minutes)]);
+  if (g.installed || g.lastPlayed) facts.push(["day", "Last played", g.running ? "Now" : ago(g.lastPlayed)]);
+  if (g.size) facts.push(["drive", "On your drive", size(g.size)]);
   if (launching && (g.running || !waiting)) endLaunch();
-  $("#facts").replaceChildren(...facts.map(([k, v]) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
+  $("#facts").replaceChildren(...facts.map(([pic, k, v]) => { const d = el("div"); d.innerHTML = icons[pic]; d.append(el("dt", { textContent: k }), el("dd", { textContent: v })); return d; }));
   if (fresh) { stage.classList.remove("swap"); void stage.offsetWidth; stage.classList.add("swap"); }
 }
 const tests = {
@@ -406,7 +413,10 @@ const icons = {
   power: '<svg viewBox="0 0 24 24"><path d="M12 3.500v8M7 6.800a7.500 7.500 0 1 0 10 0"/></svg>',
   home: '<svg viewBox="0 0 24 24"><path d="m4 11 8-7 8 7M6 9.500V20h12V9.500"/></svg>',
   find: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.500 5.500"/></svg>',
-  small: '<svg viewBox="0 0 24 24"><path d="M5 18h14"/></svg>',
+  small: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8.500 15.500h7"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></svg>',
+  day: '<svg viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/></svg>',
+  drive: '<svg viewBox="0 0 24 24"><rect x="3.500" y="13" width="17" height="6.500" rx="2"/><path d="M4 14 6.500 6.300A2 2 0 0 1 8.400 5h7.200a2 2 0 0 1 1.900 1.300L20 14M16.500 16.300h.01"/></svg>',
   cog: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M10.3 3.500h3.400l.5 2.500 1.700 1 2.400-.850 1.700 2.950-1.900 1.650v2.100l1.900 1.650-1.700 2.950-2.400-.850-1.700 1-.5 2.500h-3.400l-.5-2.500-1.700-1-2.400.850L4 14.500l1.900-1.650v-2.100L4 9.100l1.700-2.950 2.400.850 1.700-1z"/></svg>'
 };
 /* ---------- Settings ---------- */
@@ -416,7 +426,11 @@ const flip = (key, text, about, not) => ({ text, about, on: not ? !settings[key]
 const pages = {
   themes: ["Themes", () => [{ themes: true }]],
   screen: ["Screen", () => [flip("fullscreen", "Full screen", "F11 also switches this."), flip("stepAside", "Minimise while a game runs", "Tandem comes back when you close the game."), flip("skipIntro", "Opening animation", "Plays each time Tandem starts. Any button skips it.", true)]],
-  sound: ["Sound", () => [flip("sounds", "Menu sounds", "Soft sounds as you move around.")]],
+  sound: ["Sound", () => [flip("sounds", "Menu sounds", "Soft sounds as you move around."),
+    flip("noMusic", "Background music", "Each theme has its own. It pauses while you play or use another window.", true),
+    { text: "Music volume", value: levels[settings.musicLevel || 2], do: () => { settings.musicLevel = (settings.musicLevel || 2) % 3 + 1; save(); redraw(); } },
+    { text: "Use your own music", about: settings.musicFile ? file(settings.musicFile) : "Plays a file from your PC instead, in every theme.", do: async () => { const p = await post("pick", { kind: "music" }); if (!p?.path) return; ownBroken = ""; settings.musicFile = p.path; settings.noMusic = false; if (await save()) { if (own) own.file = ""; redraw(); } } },
+    ...(settings.musicFile ? [{ text: "Go back to the theme's music", do: () => { settings.musicFile = ""; save(); redraw(); } }] : [])]],
   games: ["Games and apps", () => [
     ...["steam", "epic"].filter(s => problems[s]).map(s => ({ note: `${s === "steam" ? "Steam" : "The Epic Games Launcher"} ${problems[s] === "missing" ? "wasn't found on this PC" : "couldn't be read"}, so its games aren't listed.` })),
     { text: "Add a game or app", about: "For anything that isn't from one of your stores.", do: () => { closeSettings(); addGame(); } }, { text: "Refresh library", about: "Looks for games you've installed or removed.", do: rescan }]],
@@ -434,19 +448,21 @@ function openSettings(tab) {
   $("#setpage").hidden = false; body.classList.add("covered");
   showSettings(setTab); $(`#setlist [data-tab=${setTab}]`).focus();
 }
+function redraw() { if (!setOpen()) return; const n = [...$("#setpanel").querySelectorAll("button")].indexOf(document.activeElement); showSettings(setTab); const all = $("#setpanel").querySelectorAll("button"); all[Math.min(n, all.length - 1)]?.focus(); }
 function showSettings(k) {
   setTab = k;
   document.querySelectorAll("#setlist button").forEach(b => b.toggleAttribute("aria-current", b.dataset.tab === k));
   $("#setpanel").replaceChildren(el("h2", { textContent: pages[k][0] }), ...pages[k][1]().map(i => {
     if (i.note) return el("p", { textContent: i.note });
     if (i.themes) return el("div", { id: "themes" }, ...Object.entries(themes).map(([k, [name, about]]) => {
-      const b = el("button", { onclick: () => { if (theme === k) return; settings.theme = k; dress(k); save(); tick(); document.querySelectorAll("#themes button").forEach(x => x.setAttribute("aria-pressed", x === b)); } },
+      const b = el("button", { onclick: () => { if (theme === k) return; settings.theme = k; if (document.startViewTransition) document.startViewTransition(() => dress(k)); else dress(k); save(); tick(); document.querySelectorAll("#themes button").forEach(x => x.setAttribute("aria-pressed", x === b)); } },
         el("i", { className: "mini " + k }, ...Array.from({ length: 6 }, () => el("i"))), el("b", { textContent: name }), el("small", { textContent: about }));
       b.dataset.nav = ""; b.setAttribute("aria-pressed", k === theme); return b;
     }));
     const b = el("button", { onclick: () => { if ("on" in i) { i.on = !i.on; b.setAttribute("aria-checked", i.on); tick(); i.do(i.on); } else i.do(); } }, el("span", {}, i.text, ...(i.about ? [el("small", { textContent: i.about })] : [])));
     b.dataset.nav = "";
     if (i.count) b.append(el("i", { className: "count", textContent: i.count }));
+    if (i.value) b.append(el("b", { textContent: i.value }));
     if ("on" in i) { b.setAttribute("role", "switch"); b.setAttribute("aria-checked", i.on); b.append(el("i", { className: "switch" })); }
     return b;
   }));
@@ -862,14 +878,79 @@ function note(freq, at, len, vol) {
 function sound(f) { if (!settings.sounds || !navigator.userActivation?.hasBeenActive) return; audio ??= new AudioContext(); audio.resume(); f(); }
 const pitch = { ps5: 620, ps4: 740, ps3: 1180, xbox: 430 };
 const tick = (k = 1) => sound(() => note((pitch[theme] || 620) * k, 0, theme === "ps3" ? .045 : .07, theme === "ps3" ? .02 : .035));
+/* ---------- Music ---------- */
+// Written for Tandem and made live, so there are no recordings. Notes are MIDI numbers.
+// Each theme: its chords, how long one lasts, the pad's sound, and notes the bells may choose from.
+const scores = {
+  ps5: { len: 11, pad: "triangle", bright: 900, bell: .05, every: 2.6, chords: [[38, 57, 62, 66, 73], [43, 59, 62, 69, 74], [35, 57, 62, 66, 71], [40, 55, 62, 67, 71]], bells: [74, 78, 81, 83, 86, 90] },
+  ps4: { len: 9, pad: "sawtooth", bright: 480, bell: .045, every: 1.9, chords: [[41, 57, 60, 64, 67], [45, 55, 60, 64, 71], [38, 57, 60, 65, 72], [43, 58, 62, 65, 69]], bells: [72, 76, 77, 79, 84] },
+  ps3: { len: 14, pad: "sine", bright: 2400, bell: .032, every: 3.7, chords: [[40, 59, 66, 71, 76], [37, 56, 64, 71, 76], [45, 59, 64, 68, 73]], bells: [83, 88, 90, 92, 95] },
+  xbox: { len: 8, pad: "sawtooth", bright: 340, bell: .04, every: 1, chords: [[33, 52, 57, 59, 64], [29, 53, 57, 60, 64], [36, 52, 55, 62, 67], [31, 50, 55, 59, 62]], bells: [69, 71, 72, 76, 79] }
+};
+const hz = n => 440 * 2 ** ((n - 69) / 12);
+function hall(c, out) { // an echo, as in a large room
+  const n = c.sampleRate * 4 | 0, b = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let k = 0; k < n; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / n) ** 3; }
+  const v = c.createConvolver(), g = c.createGain(); v.buffer = b; g.gain.value = .5; v.connect(g).connect(out); return v;
+}
+function bar(c, out, room, name, n, t) { // one chord and the bells over it; returns when the next begins
+  const s = scores[name], chord = s.chords[n % s.chords.length], low = c.createBiquadFilter();
+  low.type = "lowpass"; low.Q.value = .4;
+  low.frequency.setValueAtTime(s.bright * .6, t); low.frequency.linearRampToValueAtTime(s.bright * 1.25, t + s.len * .6); low.frequency.linearRampToValueAtTime(s.bright * .6, t + s.len * 1.5);
+  low.connect(out); low.connect(room);
+  chord.forEach((note, k) => [-5, 5].forEach(cents => {
+    const o = c.createOscillator(), g = c.createGain(), loud = (k ? .03 : .06) * (s.pad === "sawtooth" ? .8 : 1);
+    o.type = k ? s.pad : "sine"; o.frequency.value = hz(note); o.detune.value = cents + (k - 2) * .8;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + s.len * .42); g.gain.setValueAtTime(loud, t + s.len * .85); g.gain.linearRampToValueAtTime(0, t + s.len * 1.45);
+    o.connect(g).connect(low); o.start(t); o.stop(t + s.len * 1.5);
+  }));
+  for (let at = s.every * .5; at < s.len; at += s.every) {
+    if (Math.random() < .3) continue;
+    const fits = s.bells.filter(b => chord.some(x => [0, 2, 3, 4, 5, 7].includes((b - x + 120) % 12))), b = fits[Math.random() * fits.length | 0], when = t + at + Math.random() * .12;
+    [[1, 1], [2.01, .22]].forEach(([m, v]) => {
+      const o = c.createOscillator(), g = c.createGain(); o.frequency.value = hz(b) * m;
+      g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(s.bell * v * (.6 + Math.random() * .4), when + .02); g.gain.exponentialRampToValueAtTime(.0001, when + 3.2);
+      o.connect(g); g.connect(room); g.connect(out); o.start(when); o.stop(when + 3.3);
+    });
+  }
+  return t + s.len;
+}
+let band = null, own = null, ownBroken = "";
+const levels = ["", "Quiet", "Medium", "Loud"], loudness = () => [0, .3, .6, 1][settings.musicLevel || 2];
+const wantMusic = () => "theme" in settings && !settings.noMusic && !launching && !document.hidden && document.hasFocus() && !body.classList.contains("playing");
+function stopBand(b, secs) { b.gone = true; const g = b.main.gain, t = b.c.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + secs); setTimeout(() => b.c.close(), secs * 1000 + 200); }
+function music() {
+  const on = wantMusic(), file = settings.musicFile && settings.musicFile !== ownBroken ? settings.musicFile : "";
+  // The player's own file
+  if (own && own.file !== file) { own.pause(); own.removeAttribute("src"); own = null; }
+  if (file) {
+    if (!own && on) { own = new Audio("/music?" + Date.now()); own.file = file; own.loop = true; own.volume = 0; own.onerror = () => { if (own?.file !== file) return; ownBroken = file; own = null; toast("Tandem couldn't play that music file, so it's using the theme's music."); }; }
+    if (own) { const to = on ? loudness() * .7 : 0; own.volume = Math.abs(to - own.volume) < .05 ? to : own.volume + Math.sign(to - own.volume) * .05; if (on && own.paused) own.play().catch(() => {}); if (!on && !own.volume && !own.paused) own.pause(); }
+  }
+  // The theme's music
+  const name = on && !file ? theme : "";
+  if (band && band.name !== name) { stopBand(band, name ? 2 : .8); band = null; }
+  if (!name) return;
+  if (!band) {
+    const c = new AudioContext(), main = c.createGain(), squeeze = c.createDynamicsCompressor(); main.gain.value = 0; main.connect(squeeze).connect(c.destination);
+    band = { c, main, name, room: hall(c, main), n: 0, next: 0 };
+  }
+  if (band.c.state !== "running") { band.c.resume(); return; } // waits for the first press where the browser insists
+  const t = band.c.currentTime, to = loudness();
+  if (band.to !== to) { band.main.gain.cancelScheduledValues(t); band.main.gain.setTargetAtTime(to, t, band.to === undefined ? 1.6 : .2); band.to = to; }
+  if (!band.next) band.next = t + .1;
+  while (band.next < t + 3) band.next = bar(band.c, band.main, band.room, band.name, band.n++, band.next);
+}
+setInterval(music, 120);
+
 const chime = () => sound(() => { note(392, 0, .5, .04); note(587, .08, .6, .04); note(784, .16, .8, .035); });
 
 /* ---------- Arrow keys and controller ---------- */
 function move(dir) {
-  body.classList.remove("mouse");
+  body.classList.remove("mouse"); body.classList.add("nocursor");
   const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!modal(), scope = menuOpen ? $("#menu") : modal() || document;
   if (tuneOpen() && (dir === "up" || dir === "down")) { const b = $("#tunebody"), was = b.scrollTop; b.scrollTop += dir === "up" ? -90 : 90; if (b.scrollTop !== was) return; }
-  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform,#tune,#center,#setpage") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length);
+  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform,#tune,#center,#setpage") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length && !e.closest("[hidden]"));
   if (!all.includes(here)) return (menuOpen || editing ? all[0] : view === "home" ? tileNow() : view === "hub" ? $("#play") : view === "mods" ? $("#modback") : $("#grid .card") || all[0])?.focus({ preventScroll: true });
   const inRow = here.classList.contains("tile"), side = dir === "left" || dir === "right";
   if (theme === "ps3" && view === "home" && !menuOpen && !editing) { // the list runs down, the icons run across
@@ -934,6 +1015,7 @@ addEventListener("contextmenu", e => {
   gameMenu(g, spot.id === "stage" ? $("#play") : spot, e.button === 2 ? { x: e.clientX, y: e.clientY } : null);
 });
 addEventListener("pointerdown", () => body.classList.add("mouse"), true);
+addEventListener("pointermove", e => { if (e.movementX || e.movementY) body.classList.remove("nocursor"); }, { passive: true });
 // The first press during the opening scene or a launch only skips it.
 for (const kind of ["keydown", "click", "contextmenu"]) addEventListener(kind, e => {
   if (!booting && !launching) return;

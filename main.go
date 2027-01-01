@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.7.0"
+var appVersion = "1.8.0"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -62,6 +62,9 @@ type Settings struct {
 	SkipIntro  bool   `json:"skipIntro"`
 	Sounds     bool   `json:"sounds"`
 	Theme      string `json:"theme"` // ps5, ps4, ps3 or xbox
+	NoMusic    bool   `json:"noMusic"`
+	MusicLevel int    `json:"musicLevel"` // 1 quiet, 2 medium, 3 loud
+	MusicFile  string `json:"musicFile"`  // the player's own music, if they chose any
 }
 
 type epicPlay struct {
@@ -715,6 +718,12 @@ func (a *app) serve() (string, error) {
 			http.Error(w, "bad request", 400)
 			return
 		}
+		if next.MusicLevel < 1 || next.MusicLevel > 3 {
+			next.MusicLevel = 2
+		}
+		if next.MusicFile != "" && !isMusic(next.MusicFile) {
+			next.MusicFile = before.MusicFile
+		}
 		switch next.Theme {
 		case "ps4", "ps3", "xbox":
 		default:
@@ -738,6 +747,17 @@ func (a *app) serve() (string, error) {
 		case "quit":
 			go func() { time.Sleep(80 * time.Millisecond); a.h.quit() }()
 		}
+	})
+	m.HandleFunc("GET /music", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		f := a.state.Settings.MusicFile
+		a.mu.Unlock()
+		if !isMusic(f) {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeFile(w, r, f)
 	})
 	m.HandleFunc("GET /art/{id}/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
@@ -768,7 +788,7 @@ func (a *app) serve() (string, error) {
 			return
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://"+cmdAddr+"; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://"+cmdAddr+"; img-src 'self' data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
 		if r.URL.Path == "/" && r.URL.Query().Get("k") == a.token {
 			http.SetCookie(w, &http.Cookie{Name: "tandem", Value: a.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -807,4 +827,13 @@ func main() {
 		return
 	}
 	run()
+}
+
+// isMusic reports whether a file is one Tandem will play as background music.
+func isMusic(p string) bool {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav":
+		return filepath.IsAbs(p)
+	}
+	return false
 }
