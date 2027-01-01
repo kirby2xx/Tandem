@@ -178,14 +178,14 @@ svg.solid{fill:currentColor;stroke:none}
 .modnote button,#moremods{height:3rem;padding:0 1.7rem;border-radius:3rem;background:#fff;color:#0b0e15;font-weight:600;font-size:1.05rem}
 #moremods{grid-column:1/-1;justify-self:center;margin-top:.8rem}
 [data-view=mods] #backdrop .shade{background-color:rgba(7,9,14,.86)}
-#keyform,#askform{position:fixed;z-index:9;left:50%;top:50%;width:min(36rem,92vw);transform:translate(-50%,-50%);padding:2rem 2.2rem;border-radius:1.6rem;background:var(--sheet);box-shadow:0 2rem 6rem rgba(0,0,0,.7),0 0 0 1px var(--line)}
-#keyform h2,#askform h2{font-weight:400;font-size:1.8rem;margin-bottom:.8rem}
-#keyform p,#askform p{color:var(--soft);margin-bottom:1rem}
+#keyform,#askform,#motion{position:fixed;z-index:9;left:50%;top:50%;width:min(36rem,92vw);transform:translate(-50%,-50%);padding:2rem 2.2rem;border-radius:1.6rem;background:var(--sheet);box-shadow:0 2rem 6rem rgba(0,0,0,.7),0 0 0 1px var(--line)}
+#keyform h2,#askform h2,#motion h2{font-weight:400;font-size:1.8rem;margin-bottom:.8rem}
+#keyform p,#askform p,#motion p{color:var(--soft);margin-bottom:1rem}
 #keyform label,#askform label{display:block;margin:1rem 0 1.6rem;color:var(--soft);font-size:.98rem}
 #keyform .link{margin-top:0}
 #keyform input,#askform input{display:block;width:100%;margin-top:.35rem;height:2.9rem;padding:0 1rem;border:0;border-radius:.8rem;background:rgba(255,255,255,.1);color:#fff;font:inherit;user-select:text;-webkit-user-select:text}
 #keyform input:focus,#askform input:focus{box-shadow:0 0 0 .14rem #fff!important}
-.ends #keysave,.ends #askyes{background:#fff;color:#0b0e15;font-weight:600}
+.ends #keysave,.ends #askyes,.ends #motionyes{background:#fff;color:#0b0e15;font-weight:600}
 
 #askform{width:min(30rem,92vw)}
 #askform label{margin:.4rem 0 .6rem}
@@ -345,7 +345,6 @@ body>*{transition:opacity .5s,transform .6s var(--glide)}
 .booting>header,.booting>main{opacity:0}
 
 @media (max-aspect-ratio:13/10){#recent button{width:15rem}#recent button:nth-child(4){display:none}#setpage{grid-template-columns:18rem 1fr;gap:0 2rem}#logo{max-width:22rem}:root{--edge:3rem}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01ms!important}}
 main{position:absolute;inset:0}
 
 /* ---------- Themes ---------- */
@@ -504,7 +503,6 @@ body:not([data-theme=ps3]) #row{mask-clip:no-clip}
 #hints{align-items:center}#hints b{display:inline-block;padding:.05rem .6rem;border-radius:1rem;background:rgba(255,255,255,.16);font-size:.88rem;margin-right:.5rem}
 #wave .sheet svg{will-change:transform}
 .playing #wave svg,.playing .tile.on,.playing .tile.on::after{animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){*,*::after,::view-transition-old(root),::view-transition-new(root){animation:none!important;transition-duration:.01ms!important}}
 .label{text-align:left}
 [data-theme=ps3][data-view=home] .act svg{left:auto;right:.9rem;top:.9rem;width:1.500rem;height:1.500rem}
 #setpanel button>b{font-weight:600;flex:none}
@@ -567,7 +565,6 @@ body{transition:--tone .8s ease}
 #setpanel button{box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);min-height:4.700rem}
 #setpage button:focus{box-shadow:0 0 0 .13rem var(--night),0 0 0 .3rem var(--focus)}
 #play{box-shadow:0 .6rem 1.800rem rgba(0,0,0,.28)}
-@media (prefers-reduced-motion:reduce){#backdrop .art.on{animation:none!important}}
 #setpanel h3{font-weight:400;font-size:1.400rem;margin:1.800rem 0 .5rem}
 #setpanel{scroll-padding:5rem}
 .slide{display:flex;align-items:center;gap:1.600rem;padding:0 1.300rem;height:4.700rem;margin-bottom:.6rem;border-radius:.9rem;background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);font-size:1.200rem}
@@ -621,7 +618,7 @@ body{transition:--tone .8s ease,--near .7s ease}
 [data-theme=ps5] #backdrop::after{background:radial-gradient(75% 95% at 84% -10%,color-mix(in srgb,var(--near) 42%,transparent),transparent 70%),radial-gradient(60% 80% at 6% 112%,color-mix(in srgb,var(--near) 32%,transparent),transparent 70%),linear-gradient(160deg,#101a30,#080c17 60%)}
 .leaving{opacity:0;transform:scale(.985);transition:opacity .25s,transform .25s}
 /* Every theme keeps its own corners, and its own dark */
-[data-theme=ps4] :is(#tune,#editor,#askform,#keyform){border-radius:.35rem}[data-theme=xbox] :is(#tune,#editor,#askform,#keyform){border-radius:.5rem}[data-theme=ps3] :is(#tune,#editor,#askform,#keyform){border-radius:.8rem}
+[data-theme=ps4] :is(#motion,#tune,#editor,#askform,#keyform){border-radius:.35rem}[data-theme=xbox] :is(#motion,#tune,#editor,#askform,#keyform){border-radius:.5rem}[data-theme=ps3] :is(#motion,#tune,#editor,#askform,#keyform){border-radius:.8rem}
 [data-theme=ps4] :is(.chip,.searchbox input,.fields input,#askform input,#keyform input,.pickrow button,#recent .pic,#modsort){border-radius:.25rem}
 [data-theme=xbox] :is(.fields input,#askform input,#keyform input,.pickrow button,#recent .pic,#modsort){border-radius:.3rem}
 [data-theme=ps3] :is(.chip,.searchbox input,.fields input,.pickrow button,#recent .pic,#modsort,#play,.ends button,#patch,#again){border-radius:.6rem}
@@ -633,5 +630,7 @@ body{transition:--tone .8s ease,--near .7s ease}
 .about{display:flex;align-items:center;gap:1.800rem;padding:.4rem 0 2rem}.about .mark{width:7.500rem;height:7.500rem;margin:0}
 .about b{display:block;font-weight:300;font-size:2.700rem;line-height:1.150}.about span{display:block;color:var(--soft);font-size:1.060rem}
 #toast{display:flex;align-items:center;padding-left:1.700rem;overflow:hidden}#toast::before{content:"";position:absolute;left:.75rem;top:28%;bottom:28%;width:.22rem;border-radius:1rem;background:var(--accent)}
-@media (prefers-reduced-motion:reduce){*,*::after{animation:none!important}}
 #boot .mark{width:12.500rem;height:12.500rem;margin-top:-6.250rem}#boot p{font-size:3.700rem;font-weight:300}
+/* No motion: chosen in Tandem, or followed from Windows */
+.still *,.still *::before,.still *::after,.still::view-transition-old(root),.still::view-transition-new(root){animation:none!important;transition-duration:.01ms!important}
+#motion .ends{margin-top:1.600rem}#motion{transition:opacity .2s ease,display .24s allow-discrete}#motion[hidden]{opacity:0;pointer-events:none}

@@ -21,9 +21,16 @@ async function post(path, data = {}, onError = toast) {
 async function load(scan) {
   ({ games, folders, problems, settings, version } = await get("library" + (scan ? "?scan=1" : "")));
   if (scan) lastScan = Date.now();
-  dress(settings.theme);
+  applyMotion(); dress(settings.theme);
   draw();
 }
+
+/* ---------- Motion ---------- */
+// Tandem's own switch wins. Until it's used, Windows' "Animation effects" setting decides.
+const windowsStill = matchMedia("(prefers-reduced-motion:reduce)");
+const isStill = () => settings.motion ? settings.motion === "off" : windowsStill.matches;
+const applyMotion = () => document.documentElement.classList.toggle("still", isStill());
+windowsStill.addEventListener("change", applyMotion);
 
 /* ---------- Themes ---------- */
 const themes = { ps5: ["PS5", "Full artwork with a small row of games."], ps4: ["PS4", "Big tiles over moving blue waves."], ps3: ["PS3", "Icons across the top, games in a list."], xbox: ["Xbox", "Square tiles, sharp edges and green."] };
@@ -320,6 +327,7 @@ function back() {
   if (tuneOpen()) return closeTune();
   if (centerOpen()) return closeCenter();
   if (setOpen()) return closeSettings();
+  if (!$("#motion").hidden) return setMotion("off");
   if (!$("#menu").hidden) return closeMenu();
   if (view === "mods") { if ($("#mq").value) { $("#mq").value = ""; return loadMods(); } go(modFrom); $("#mods").focus({ preventScroll: true }); return; }
   if (view === "hub") { chosen = ""; return go("library"); }
@@ -443,7 +451,8 @@ let setTab = "screen", setFrom = null;
 const flip = (key, text, about, not) => ({ text, about, on: not ? !settings[key] : !!settings[key], do: v => { settings[key] = not ? !v : v; save(); } });
 const pages = {
   themes: ["Themes", () => [{ themes: true }]],
-  screen: ["Screen", () => [flip("fullscreen", "Full screen", "F11 also switches this."), flip("stepAside", "Minimise while a game runs", "Tandem comes back when you close the game."), flip("skipIntro", "Opening animation", "Plays each time Tandem starts. Any button skips it.", true)]],
+  screen: ["Screen", () => [flip("fullscreen", "Full screen", "F11 also switches this."), flip("stepAside", "Minimise while a game runs", "Tandem comes back when you close the game."), { text: "Animations", about: windowsStill.matches ? "Windows has animation effects turned off. Turn this on to have them in Tandem anyway." : "Fades, movement and drifting artwork.", on: !isStill(), do: v => { settings.motion = v ? "on" : "off"; applyMotion(); save(); } },
+    flip("skipIntro", "Opening animation", "Plays each time Tandem starts. Any button skips it.", true), { text: "Watch the opening", about: "Plays it now.", value: "Play", do: watchOpening }]],
   sound: ["Sound", () => [
     flip("sounds", "Menu sounds", "Sounds as you move around and choose things."),
     { slide: "soundVolume", text: "Menu sound volume", at: volume("soundVolume", 50), done: () => tick(1.25, "open") },
@@ -564,15 +573,29 @@ function endLaunch() { if (!launching) return; launching = 0; clearTimeout(launc
 
 /* ---------- Opening scene ---------- */
 // Two ribbons of light fly in, circle each other and become the two tiles of Tandem's mark.
-let booting = 1, loaded = false, bootTimer, bootHit = 0;
+let sceneFrom = 0, booting = 1, loaded = false, bootTimer, bootHit = 0;
 const meet = 1.75, sceneLength = 3.9; // seconds: when they join, and when the home screen takes over
 const lights = { ps5: ["255,255,255", "84,146,255", "#14264d", "#070b16"], ps4: ["225,241,255", "110,196,255", "#1769c4", "#072c6b"], ps3: ["246,244,255", "170,162,228", "#403c58", "#0c0b12"], xbox: ["236,255,236", "66,206,66", "#124312", "#050805"] };
-function startScene() {
+const bootCopy = $("#boot").cloneNode(true);
+function watchOpening() {
+  if (booting || $("#boot")) return;
+  if (setOpen()) closeSettings();
+  booting = 1; body.classList.add("booting"); body.append(bootCopy.cloneNode(true)); startScene(true);
+}
+// Asked once, and only on a PC where Windows has animations turned off.
+function offerMotion() {
+  if (settings.motion || !windowsStill.matches || modal()) return;
+  opener = document.activeElement; $("#toast").classList.remove("on");
+  $("#motion").hidden = $("#scrim").hidden = false; body.classList.add("editing"); $("#motionyes").focus();
+}
+function setMotion(v) { settings.motion = v; applyMotion(); save(); $("#motion").hidden = $("#scrim").hidden = true; body.classList.remove("editing"); if (v === "on") watchOpening(); else tileNow()?.focus({ preventScroll: true }); }
+function startScene(watch) {
   const box = $("#boot"), [white, tint, near, far] = lights[theme] || lights.ps5;
   box.style.background = `radial-gradient(75% 65% at 50% 52%,${near},${far} 78%)`;
-  const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
-  box.classList.add(calm ? "calm" : "go");
-  bootTimer = setTimeout(endBoot, (calm ? 1.1 : sceneLength) * 1000);
+  const calm = isStill() && !watch;
+  box.classList.add(calm ? "calm" : "go"); if (!calm) document.documentElement.classList.remove("still");
+  post("log", { text: `opening: ${calm ? "still, because animations are off" : "playing"}` }, () => {}); sceneFrom = Date.now();
+  bootTimer = setTimeout(() => endBoot(), (calm ? 1.1 : sceneLength) * 1000);
   if (calm) return;
   const c = box.querySelector("canvas"), x = c.getContext("2d"), k = Math.min(1, 1920 / innerWidth), W = c.width = Math.round(innerWidth * k), H = c.height = Math.round(innerHeight * k), S = Math.min(W, H * 1.78), cx = W / 2, cy = H * .46;
   const dot = rgb => { const d = document.createElement("canvas"); d.width = d.height = 64; const g = d.getContext("2d"), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, `rgba(${rgb},1)`); f.addColorStop(.18, `rgba(${rgb},.55)`); f.addColorStop(.5, `rgba(${rgb},.12)`); f.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return d; };
@@ -625,12 +648,13 @@ function startScene() {
   })();
   introSound();
 }
-function endBoot() {
+function endBoot(why = "finished") {
   if (!booting || !loaded) return;
+  if (sceneFrom) post("log", { text: `opening: ${typeof why === "string" ? why : "finished"} after ${((Date.now() - sceneFrom) / 1000).toFixed(1)}s` }, () => {});
   booting = 0; clearTimeout(bootTimer);
   if (intro) { const t = audio.currentTime; intro.gain.cancelScheduledValues(t); intro.gain.setValueAtTime(intro.gain.value, t); intro.gain.linearRampToValueAtTime(0, t + 1.6); intro = null; }
   body.classList.remove("booting"); body.classList.add("arriving"); setTimeout(() => body.classList.remove("arriving"), 1500);
-  const b = $("#boot"); b.classList.add("gone"); setTimeout(() => b.remove(), 950);
+  const b = $("#boot"); b.classList.add("gone"); setTimeout(() => { b.remove(); applyMotion(); offerMotion(); }, 950);
 }
 
 /* ---------- Updates ---------- */
@@ -790,7 +814,7 @@ function pickForMe() {
   const land = () => { if (run !== spin) return; body.classList.remove("spinning"); picked = g; chosen = g.id; drawStage(true); $("#play").focus({ preventScroll: true }); chime(); };
   picked = g; chosen = g.id;
   if (view !== "hub") go("hub");
-  if (names.length < 3 || matchMedia("(prefers-reduced-motion: reduce)").matches) return land();
+  if (names.length < 3 || isStill()) return land();
   body.classList.add("spinning"); $("#stage").classList.remove("haslogo"); $("#logo").hidden = true; delete $("#logo").dataset.src;
   let step = 0;
   (function turn() { if (run !== spin) return; if (step++ > 9) return land(); $("#stage").classList.remove("haslogo"); $("#logo").hidden = true; $("#name").textContent = names[Math.floor(Math.random() * names.length)]; tick(.8 + step / 20); setTimeout(turn, 45 + step * 11); })();
@@ -902,7 +926,7 @@ async function moreMods(b) {
 const keyOpen = () => !$("#keyform").hidden;
 /* ---------- Best settings ---------- */
 const tuneOpen = () => !$("#tune").hidden;
-const modal = () => draft ? $("#editor") : askOpen() ? $("#askform") : keyOpen() ? $("#keyform") : tuneOpen() ? $("#tune") : centerOpen() ? $("#center") : setOpen() ? $("#setpage") : null;
+const modal = () => draft ? $("#editor") : askOpen() ? $("#askform") : keyOpen() ? $("#keyform") : tuneOpen() ? $("#tune") : centerOpen() ? $("#center") : setOpen() ? $("#setpage") : !$("#motion").hidden ? $("#motion") : null;
 let tuning = null; // { g, plan, ask }
 const goals = [["fps", "High frame rate"], ["balanced", "Balanced"], ["looks", "Best looking"]];
 const chip = n => n.replace(/\((R|TM)\)/gi, "").replace(/^(AMD|NVIDIA|Intel)\s+/i, "").replace(/\s+(\d+-Core )?Processor.*$/i, "").replace(/\s+@.*$/, "").replace(/\s+CPU$/i, "").trim();
@@ -1098,7 +1122,7 @@ function move(dir) {
   body.classList.remove("mouse"); body.classList.add("nocursor");
   const menuOpen = !$("#menu").hidden, here = document.activeElement, editing = !!modal(), scope = menuOpen ? $("#menu") : modal() || document;
   if (tuneOpen() && (dir === "up" || dir === "down")) { const b = $("#tunebody"), was = b.scrollTop; b.scrollTop += dir === "up" ? -90 : 90; if (b.scrollTop !== was) return; }
-  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform,#tune,#center,#setpage") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length && !e.closest("[hidden]"));
+  const all = [...scope.querySelectorAll("[data-nav]")].filter(e => e.offsetParent !== null || e.closest("#menu,#editor,#keyform,#askform,#tune,#center,#setpage,#motion") || getComputedStyle(e).position === "fixed").filter(e => e.getClientRects().length && !e.closest("[hidden]"));
   if (!all.includes(here)) return (menuOpen || editing ? all[0] : view === "home" ? tileNow() : view === "hub" ? $("#play") : view === "mods" ? $("#modback") : $("#grid .card") || all[0])?.focus({ preventScroll: true });
   const inRow = here.classList.contains("tile"), side = dir === "left" || dir === "right";
   if (theme === "ps3" && view === "home" && !menuOpen && !editing) { // the list runs down, the icons run across
@@ -1182,7 +1206,7 @@ for (const kind of ["keydown", "click", "contextmenu"]) addEventListener(kind, e
   if (!booting && !launching) return;
   e.preventDefault(); e.stopImmediatePropagation();
   if (e.repeat) return;
-  endBoot(); if (Date.now() - launching > 400) endLaunch();
+  endBoot(`skipped with ${e.type === "keydown" ? "the keyboard" : "the mouse"}`); if (Date.now() - launching > 400) endLaunch();
 }, true);
 $("#row").addEventListener("wheel", e => {
   const now = Date.now();
@@ -1203,13 +1227,20 @@ function hints() {
   const list = view === "mods" ? [[ok, "Open"], [no, "Back"]] : view === "library" ? [[ok, "Open"], [more, "Game options"], [no, "Back"]] : [[ok, "Select"], [more, "Game options"], [no, "Back"]];
   f.replaceChildren(...[...list, [padKind === "ps" ? "Create" : "View", "Control centre"], [menuKey, "Settings"]].map(([k, t]) => el("span", {}, el("b", { textContent: k }), t)));
 }
+let resting = new Set();
+function freshPress(p) { // true only for a button seen up first, then down
+  let hit = false;
+  p.buttons.forEach((b, i) => { const k = p.index + ":" + i; if (!b.pressed) resting.add(k); else if (resting.delete(k)) hit = true; });
+  return hit;
+}
 function pads() {
   const p = document.hasFocus() ? [...navigator.getGamepads()].find(p => p?.connected) : null;
-  if (p && (booting || launching)) { if (p.buttons.some(b => b.pressed)) { endBoot(); if (Date.now() - launching > 900) endLaunch(); } for (const k of padKeys) held[k] = Infinity; }
+  if (p && (booting || launching)) { if (freshPress(p)) { endBoot(`skipped with ${p.id}`.slice(0, 150)); if (Date.now() - launching > 900) endLaunch(); } for (const k of padKeys) held[k] = Infinity; }
   else if (p) {
     const b = i => !!p.buttons[i]?.pressed, [x, y] = p.axes, now = performance.now();
     const state = { left: b(14) || x < -.55, right: b(15) || x > .55, up: b(12) || y < -.55, down: b(13) || y > .55, ok: b(0), no: b(1), find: b(2), more: b(3), lb: b(4), rb: b(5), menu: b(9), center: b(8) || b(16) };
     const kind = /054c|dualsense|dualshock|playstation|wireless controller/i.test(p.id) && !/045e|xbox/i.test(p.id) ? "ps" : "xbox";
+    resting.clear();
     if (Object.values(state).some(Boolean) && padKind !== kind) { padKind = kind; hints(); }
     for (const [k, on] of Object.entries(state)) {
       const arrow = "left right up down".includes(k);
@@ -1242,7 +1273,7 @@ $("#mods").onclick = () => openMods(picked); $("#modback").onclick = () => { $("
 let typingMods; $("#mq").oninput = () => { clearTimeout(typingMods); typingMods = setTimeout(loadMods, 450); };
 $("#keyform").onsubmit = e => { e.preventDefault(); saveKey(); }; $("#keycancel").onclick = closeKey;
 $("#keyget").onclick = () => post("link", { url: "https://next.nexusmods.com/settings/api-keys" });
-$("#best").onclick = () => openTune(); $("#tuneclose").onclick = closeTune; $("#tuneapply").onclick = () => applyTune(false); $("#tuneundo").onclick = () => applyTune(true); $("#tunehz").onclick = () => post("display", {}, m => { $("#tuneerror").textContent = m; });
+$("#motionyes").onclick = () => setMotion("on"); $("#motionno").onclick = () => setMotion("off"); $("#best").onclick = () => openTune(); $("#tuneclose").onclick = closeTune; $("#tuneapply").onclick = () => applyTune(false); $("#tuneundo").onclick = () => applyTune(true); $("#tunehz").onclick = () => post("display", {}, m => { $("#tuneerror").textContent = m; });
 $("#edclear").onclick = () => { draft.cover = draft.hero = ""; draft.clear = true; drawEditor(); $("[data-pick=cover]").focus(); };
 document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFor(b.dataset.pick));
  $("#q").oninput = drawGrid;

@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var appVersion = "2.0.0"
+var appVersion = "2.0.1"
 
 //go:embed ui
 var uiFiles embed.FS
@@ -61,7 +61,8 @@ type Settings struct {
 	StepAside   bool              `json:"stepAside"`
 	SkipIntro   bool              `json:"skipIntro"`
 	Sounds      bool              `json:"sounds"`
-	Theme       string            `json:"theme"` // ps5, ps4, ps3 or xbox
+	Theme       string            `json:"theme"`  // ps5, ps4, ps3 or xbox
+	Motion      string            `json:"motion"` // on, off, or empty to follow Windows
 	NoMusic     bool              `json:"noMusic"`
 	MusicLevel  int               `json:"musicLevel"`  // 1 quiet, 2 medium, 3 loud
 	MusicFile   string            `json:"musicFile"`   // the player's own music, if they chose any
@@ -741,6 +742,9 @@ func (a *app) serve() (string, error) {
 		if next.MusicFile != "" && !isMusic(next.MusicFile) {
 			next.MusicFile = before.MusicFile
 		}
+		if next.Motion != "on" && next.Motion != "off" {
+			next.Motion = ""
+		}
 		switch next.Theme {
 		case "ps4", "ps3", "xbox":
 		default:
@@ -751,6 +755,13 @@ func (a *app) serve() (string, error) {
 		a.mu.Unlock()
 		if before.Fullscreen != next.Fullscreen {
 			a.h.fullscreen(next.Fullscreen)
+		}
+		result(w, nil)
+	})
+	m.HandleFunc("POST /api/log", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Text string }
+		if read(r, &q) == nil && len(q.Text) < 200 {
+			log.Printf("page: %q", q.Text)
 		}
 		result(w, nil)
 	})
