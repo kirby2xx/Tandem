@@ -148,6 +148,8 @@ function drawRow() {
       t.dataset.nav = ""; t.setAttribute("aria-label", g.name + (g.running ? ", playing" : ""));
       t.onpointerdown = () => { if (t.classList.contains("on")) t.dataset.ready = "1"; else delete t.dataset.ready; };
       t.onfocus = () => choose(i);
+      t.style.setProperty("--i", Math.min(i, 16));
+      if (g.updatePending || g.pinned) { const f = el("i", { className: "flag" }); f.innerHTML = g.updatePending ? icons.updates : menuIcons[2][1]; t.append(f); }
       t.append(picture(g), el("span", { className: "label" }, g.name, el("small", { textContent: about(g) })));
       return t;
     });
@@ -281,9 +283,10 @@ function drawGrid() {
     grid.replaceChildren(el("p", { className: "nothing", textContent: text }));
     return;
   }
-  grid.replaceChildren(...list.map(g => {
+  grid.replaceChildren(...list.map((g, i) => {
     const c = el("button", { className: "card" + (g.installed ? "" : " away"), title: g.name, onclick: () => open(g.id) }, picture(g, true), el("span", { className: "cap", textContent: g.name }));
-    c.dataset.nav = ""; c.dataset.id = g.id; c.setAttribute("aria-label", g.name + (g.installed ? "" : ", not installed"));
+    c.dataset.nav = ""; c.dataset.id = g.id; c.style.setProperty("--i", Math.min(i, 28));
+    c.onfocus = c.onpointerenter = () => { const img = c.querySelector(".pic img.in"); if (!img?.naturalWidth || img.src.startsWith("data:")) return; const was = tone; soften(img); if (tone) body.style.setProperty("--near", tone); tone = was; }; c.setAttribute("aria-label", g.name + (g.installed ? "" : ", not installed"));
     return c;
   }));
   if (had) grid.querySelector(`[data-id="${CSS.escape(had)}"]`)?.focus();
@@ -449,14 +452,14 @@ const pages = {
     { title: "Your own sounds" },
     { note: "Choose a file from your PC for any of these. MP3, WAV, OGG, FLAC and M4A all work, and your files stay on your PC." },
     { text: "Background music", about: settings.musicFile ? file(settings.musicFile) : "The theme's music", value: settings.musicFile ? "Change" : "Choose", do: () => chooseSound("music"), clear: settings.musicFile && (() => { settings.musicFile = ""; save(); redraw(); }) },
-    ...Object.entries(moments).map(([k, [name]]) => { const own = settings.soundFiles?.[k]; return { text: name, about: own ? file(own) : k === "start" ? "No sound" : "Tandem's sound", value: own ? "Change" : "Choose", do: () => chooseSound(k),
-      hear: (own || k !== "start") && (() => { if (!settings.sounds) return toast("Menu sounds are off. Turn them on to hear this."); k === "launch" ? chime() : k === "start" ? playSample(k) : tick({ move: 1, open: 1.25, back: .72 }[k], k); }),
+    ...Object.entries(moments).map(([k, [name]]) => { const own = settings.soundFiles?.[k]; return { text: name, about: own ? file(own) : "Tandem's sound", value: own ? "Change" : "Choose", do: () => chooseSound(k),
+      hear: (() => { if (!settings.sounds) return toast("Menu sounds are off. Turn them on to hear this."); k === "launch" ? chime() : k === "start" ? playSample(k) || introSound(true) : tick({ move: 1, open: 1.25, back: .72 }[k], k); }),
       clear: own && (async () => { delete settings.soundFiles[k]; await save(); await readSample(k); redraw(); }) }; })]],
   games: ["Games and apps", () => [
     ...["steam", "epic"].filter(s => problems[s]).map(s => ({ note: `${s === "steam" ? "Steam" : "The Epic Games Launcher"} ${problems[s] === "missing" ? "wasn't found on this PC" : "couldn't be read"}, so its games aren't listed.` })),
     { text: "Add a game or app", about: "For anything that isn't from one of your stores.", do: () => { closeSettings(); addGame(); } }, { text: "Refresh library", about: "Looks for games you've installed or removed.", do: rescan }]],
   updates: ["Updates", () => updateItems().filter(i => i !== "-")],
-  power: ["Tandem", () => [{ note: "Version " + version }, { text: "Minimise Tandem", do: () => { closeSettings(); post("window", { action: "minimize" }); } }, { text: "Quit Tandem", do: () => post("window", { action: "quit" }) }]]
+  power: ["Tandem", () => [{ brand: true }, { text: "Minimise Tandem", do: () => { closeSettings(); post("window", { action: "minimize" }); } }, { text: "Quit Tandem", do: quit }]]
 };
 async function chooseSound(kind) {
   const p = await post("pick", { kind: "music" });
@@ -474,6 +477,7 @@ async function chooseSound(kind) {
   }
   redraw(); playSample(kind);
 }
+function quit() { body.classList.add("leaving"); setTimeout(() => post("window", { action: "quit" }), 260); setTimeout(() => body.classList.remove("leaving"), 3000); }
 function openSettings(tab) {
   if (modal()) return;
   setFrom = document.activeElement; setTab = tab || "themes";
@@ -491,6 +495,7 @@ function showSettings(k) {
   document.querySelectorAll("#setlist button").forEach(b => b.toggleAttribute("aria-current", b.dataset.tab === k));
   $("#setpanel").replaceChildren(el("h2", { textContent: pages[k][0] }), ...pages[k][1]().map(i => {
     if (i.note) return el("p", { textContent: i.note });
+    if (i.brand) { const d = el("div", { className: "about" }); d.append($("#logo-mark").content.cloneNode(true), el("div", {}, el("b", { textContent: "Tandem" }), el("span", { textContent: `Version ${version}` }), el("span", { textContent: `${shown().length} games from ${new Set(shown().map(g => g.store)).size} places` }))); return d; }
     if (i.title) return el("h3", { textContent: i.title });
     if (i.slide) {
       const out = el("b", { textContent: i.at + "%" }), bar = el("input", { type: "range", min: 0, max: 100, step: 5, value: i.at });
@@ -530,7 +535,7 @@ function openCenter() {
   }));
   const n = outdated().length;
   const list = [["home", "Home", () => go("home")], ["games", "Library", () => go("library")], ["find", "Search", () => toLibrary(true)], ["updates", n ? `${n} game update${n === 1 ? "" : "s"}` : ready ? "New Tandem" : "Updates", () => openSettings("updates")],
-    [settings.sounds ? "sound" : "mute", settings.sounds ? "Sounds on" : "Sounds off", null], ["cog", "Settings", () => openSettings()], ["small", "Minimise", () => post("window", { action: "minimize" })], ["power", "Quit Tandem", () => post("window", { action: "quit" })]];
+    [settings.sounds ? "sound" : "mute", settings.sounds ? "Sounds on" : "Sounds off", null], ["cog", "Settings", () => openSettings()], ["small", "Minimise", () => post("window", { action: "minimize" })], ["power", "Quit Tandem", quit]];
   $("#icons").replaceChildren(...list.map(([k, name, run]) => {
     const b = el("button", { onclick: () => {
       if (run) { closeCenter(); return run(); }
@@ -558,25 +563,75 @@ function startLaunch(g) {
 function endLaunch() { if (!launching) return; launching = 0; clearTimeout(launchTimer); $("#launch").hidden = true; body.classList.remove("launching"); }
 
 /* ---------- Opening scene ---------- */
-let booting = Date.now(), loaded = false;
-(function scene() {
-  const c = $("#boot canvas"), x = c.getContext("2d"), still = matchMedia("(prefers-reduced-motion:reduce)").matches;
-  if (still) return;
-  const W = c.width = Math.min(1920, innerWidth), H = c.height = Math.round(W * innerHeight / innerWidth), dust = Array.from({ length: 340 }, () => ({ u: Math.random(), v: (Math.random() + Math.random() + Math.random()) / 1.5 - 1, z: .3 + Math.random() ** 2 * 1.5, s: Math.random() * 6 }));
+// Two ribbons of light fly in, circle each other and become the two tiles of Tandem's mark.
+let booting = 1, loaded = false, bootTimer, bootHit = 0;
+const meet = 1.75, sceneLength = 3.9; // seconds: when they join, and when the home screen takes over
+const lights = { ps5: ["255,255,255", "84,146,255", "#14264d", "#070b16"], ps4: ["225,241,255", "110,196,255", "#1769c4", "#072c6b"], ps3: ["246,244,255", "170,162,228", "#403c58", "#0c0b12"], xbox: ["236,255,236", "66,206,66", "#124312", "#050805"] };
+function startScene() {
+  const box = $("#boot"), [white, tint, near, far] = lights[theme] || lights.ps5;
+  box.style.background = `radial-gradient(75% 65% at 50% 52%,${near},${far} 78%)`;
+  const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  box.classList.add(calm ? "calm" : "go");
+  bootTimer = setTimeout(endBoot, (calm ? 1.1 : sceneLength) * 1000);
+  if (calm) return;
+  const c = box.querySelector("canvas"), x = c.getContext("2d"), k = Math.min(1, 1920 / innerWidth), W = c.width = Math.round(innerWidth * k), H = c.height = Math.round(innerHeight * k), S = Math.min(W, H * 1.78), cx = W / 2, cy = H * .46;
+  const dot = rgb => { const d = document.createElement("canvas"); d.width = d.height = 64; const g = d.getContext("2d"), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, `rgba(${rgb},1)`); f.addColorStop(.18, `rgba(${rgb},.55)`); f.addColorStop(.5, `rgba(${rgb},.12)`); f.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return d; };
+  const glow = [dot(white), dot(tint)], rnd = (a, b) => a + Math.random() * (b - a), ease = v => v < 0 ? 0 : v > 1 ? 1 : v * v * (3 - 2 * v);
+  const put = (img, px, py, w, h, a) => { if (a < .004) return; x.globalAlpha = Math.min(1, a); x.drawImage(img, px - w / 2, py - h / 2, w, h); };
+  const dust = Array.from({ length: 420 }, () => ({ a: rnd(0, 6.283), d: rnd(.05, 1.25), z: rnd(.25, 1) ** 2, s: rnd(0, 6), c: Math.random() < .55 ? 1 : 0 }));
+  const strands = Array.from({ length: 9 }, (_, n) => ({ o: (n - 4) / 4, p: rnd(0, 6), w: rnd(.6, 1.3) }));
+  // Where ribbon n is at time t. They come from opposite sides, and the circle tightens as it speeds up.
+  const path = (n, t, st) => {
+    const u = Math.max(0, Math.min(1, t / meet)), turn = n * Math.PI + .35 + 7.4 * u ** 2.1, out = (1 - u) ** 1.35 * .92 + .004, wave = Math.sin(t * 4 + st.p) * .014 + st.o * .1 * Math.sin(u * 4.5 + n * 1.3 + .5);
+    const wide = (out + wave * (1 - u * .8)) * S, depth = .55 + .45 * Math.sin(turn);
+    return [cx + Math.cos(turn) * wide, cy + Math.sin(turn) * wide * .36 + Math.sin(t * 3 + st.p) * S * .012 * (1 - u) + st.o * S * .02 * Math.cos(u * 6 + n) * (1 - u), depth];
+  };
+  const begin = performance.now();
   (function frame() {
-    if (!booting) return;
-    const t = (Date.now() - booting) / 1000, fade = Math.min(1, t / .7);
-    x.clearRect(0, 0, W, H); x.globalCompositeOperation = "lighter";
+    if (!box.isConnected) return;
+    const t = (performance.now() - begin) / 1000, after = t - meet, leave = ease((t - sceneLength + .55) / .9);
+    x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; x.clearRect(0, 0, W, H); x.globalCompositeOperation = "lighter";
+    // Dust, pushed outward by the joining and rushing past at the end
+    const push = after > 0 ? .16 * (1 - Math.exp(-after * 3.2)) : 0;
     for (const d of dust) {
-      const u = (d.u + t * .035 * d.z) % 1, px = u * W, py = H * (.56 + .13 * Math.sin(u * 5 + t * .7) + .05 * Math.sin(u * 11 - t) + d.v * .2 * (1 + u)), r = d.z * W / 620;
-      x.globalAlpha = fade * (.35 + .65 * Math.abs(Math.sin(t * 1.3 + d.s))) * Math.sin(u * Math.PI);
-      const glow = x.createRadialGradient(px, py, 0, px, py, r * 3); glow.addColorStop(0, theme === "xbox" ? (d.s > 4 ? "#d7ffd0" : "#5fd35a") : theme === "ps3" ? "#e4e2f2" : theme === "ps4" ? "#9fd0ff" : d.s > 4 ? "#ffe3b0" : "#bcd6ff"); glow.addColorStop(1, "transparent");
-      x.fillStyle = glow; x.fillRect(px - r * 3, py - r * 3, r * 6, r * 6);
+      const dist = (d.d * (1 - .1 * Math.min(1, t / meet)) + push * (.4 + d.z)) * (1 + leave * 2.4 * d.z), a = d.a + t * .05 * d.z + (after < 0 ? .22 * ease(t / meet) / (d.d + .3) : .22 / (d.d + .3)), r = S * (.003 + .011 * d.z) * (1 + leave * 2);
+      put(glow[d.c], cx + Math.cos(a) * dist * W * .55, cy + Math.sin(a) * dist * H * .62, r * 2, r * 2, ease(t / .9) * (.18 + .6 * d.z) * (.55 + .45 * Math.sin(t * 2.2 + d.s)) * (1 - leave));
+    }
+    // Ribbons
+    if (after < .5) for (let n = 0; n < 2; n++) {
+      const gone = after > 0 ? 1 - after / .5 : 1, tail = .85, parts = 34, rgb = n ? tint : white;
+      x.lineCap = "butt"; x.strokeStyle = `rgb(${rgb})`;
+      for (const st of strands) {
+        const pts = []; for (let i = 0; i <= parts; i++) { const at = Math.min(meet, t - i / parts * tail); if (at < 0) break; pts.push(path(n, at, st)); }
+        for (let i = 1; i < pts.length; i++) {
+          const fade = (1 - i / (parts + 1)) ** 1.8 * gone * ease(t / .35), [ax, ay, z] = pts[i - 1], [bx, by] = pts[i];
+          x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by);
+          x.globalAlpha = fade * .07; x.lineWidth = S * .016 * st.w * (.5 + z); x.stroke();
+          x.globalAlpha = fade * (.3 + .35 * z); x.lineWidth = S * .0016 * st.w * (.6 + z); x.stroke();
+        }
+      }
+      if (after < 0) { const [px, py, z] = path(n, t, strands[4]), r = S * (.03 + .035 * z); put(glow[n], px, py, r * 2.6, r * 2.6, .85); put(glow[0], px, py, r * .8, r * .8, 1); }
+    }
+    // The meeting: a flash, a thin streak of light and a ring
+    if (after > -.25) {
+      const f = after < 0 ? ease(1 + after / .25) * .7 : Math.exp(-after * 3.4);
+      put(glow[0], cx, cy, S * (.5 + Math.max(0, after) * .7), S * (.5 + Math.max(0, after) * .7), f * .9);
+      put(glow[1], cx, cy, S * 1.5, S * .9, f * .7);
+      put(glow[0], cx, cy, S * 2.2 * Math.min(1, .2 + Math.max(0, after) * 4), S * .012, f * 1.2); put(glow[1], cx, cy, S * 2.6, S * .05, f * .8);
+      if (after > 0 && after < 1.3) { const q = after / 1.3; x.strokeStyle = `rgb(${tint})`; for (let i = 0; i < 7; i++) { const rad = S * .6 * (1 - (1 - q) ** 3) * (1 - i * .035); x.globalAlpha = (1 - q) ** 2 * .1 * (1 - i / 8); x.lineWidth = S * (.003 + .006 * i); x.beginPath(); x.ellipse(cx, cy, rad, rad * .5, 0, 0, 6.3); x.stroke(); } }
+      put(glow[1], cx, cy, S * .95, S * .62, ease(after / .5) * .28 * (1 - leave)); // the light it leaves behind
     }
     requestAnimationFrame(frame);
   })();
-})();
-function endBoot() { if (!booting || !loaded) return; booting = 0; body.classList.remove("booting"); $("#boot").classList.add("gone"); setTimeout(() => $("#boot").remove(), 900); }
+  introSound();
+}
+function endBoot() {
+  if (!booting || !loaded) return;
+  booting = 0; clearTimeout(bootTimer);
+  if (intro) { const t = audio.currentTime; intro.gain.cancelScheduledValues(t); intro.gain.setValueAtTime(intro.gain.value, t); intro.gain.linearRampToValueAtTime(0, t + 1.6); intro = null; }
+  body.classList.remove("booting"); body.classList.add("arriving"); setTimeout(() => body.classList.remove("arriving"), 1500);
+  const b = $("#boot"); b.classList.add("gone"); setTimeout(() => b.remove(), 950);
+}
 
 /* ---------- Updates ---------- */
 let updating = false, ready = "";
@@ -953,6 +1008,22 @@ function playSample(kind) {
   });
   return true;
 }
+// A rise, a soft thump as the lights join, and a chord that hangs in the air.
+let intro = null;
+function introSound(test) {
+  if (!test && playSample("start")) return;
+  sound(() => {
+    const c = audio, t = c.currentTime + .03, hit = t + (test ? .9 : meet), out = c.createGain(); out.gain.value = 1.5; out.connect(speaker()); if (!test) intro = out;
+    const room = hall(c, out), root = { ps5: 38, ps4: 41, ps3: 40, xbox: 33 }[theme] || 38;
+    const tone = (type, f, from, peak, end, vol, pan = 0, to = f) => { const o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.type = type; o.frequency.setValueAtTime(f, from); if (to !== f) o.frequency.exponentialRampToValueAtTime(to, end); g.gain.setValueAtTime(.0001, from); g.gain.exponentialRampToValueAtTime(vol, peak); g.gain.exponentialRampToValueAtTime(.0001, end); p.pan.setValueAtTime(pan, from); p.pan.linearRampToValueAtTime(-pan * .3, peak); o.connect(g).connect(p); p.connect(out); p.connect(room); o.start(from); o.stop(end + .05); };
+    const len = c.sampleRate * 2.2 | 0, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const air = c.createBufferSource(), band = c.createBiquadFilter(), ag = c.createGain(); air.buffer = b; band.type = "bandpass"; band.Q.value = .9; band.frequency.setValueAtTime(260, t); band.frequency.exponentialRampToValueAtTime(3200, hit); ag.gain.setValueAtTime(.0001, t); ag.gain.exponentialRampToValueAtTime(.05, hit - .04); ag.gain.exponentialRampToValueAtTime(.0001, hit + .45); air.connect(band).connect(ag); ag.connect(out); ag.connect(room); air.start(t); air.stop(hit + .5);
+    tone("sine", hz(root + 24), t, hit - .05, hit + .5, .035, -.9, hz(root + 31)); tone("sine", hz(root + 36), t, hit - .05, hit + .5, .028, .9, hz(root + 31));
+    tone("sine", hz(root - 2 + 12), hit, hit + .02, hit + 1.5, .22, 0, hz(root - 5));
+    [12, 19, 24, 26, 31].forEach((n, i) => { tone("triangle", hz(root + n), hit + i * .035, hit + .12 + i * .06, hit + 3.6, .05 - i * .005, (i % 2 ? .5 : -.5)); });
+    [43, 48, 50, 55].forEach((n, i) => tone("sine", hz(root + n), hit + .25 + i * .13, hit + .27 + i * .13, hit + 2.4 + i * .1, .022, i % 2 ? .6 : -.6));
+  });
+}
 const pitch = { ps5: 620, ps4: 740, ps3: 1180, xbox: 430 };
 const tick = (k = 1, kind = "move") => playSample(kind) || sound(() => note((pitch[theme] || 620) * k, 0, theme === "ps3" ? .045 : .07, theme === "ps3" ? .02 : .035));
 /* ---------- Music ---------- */
@@ -994,7 +1065,7 @@ function bar(c, out, room, name, n, t) { // one chord and the bells over it; ret
 }
 let band = null, own = null, ownBroken = "";
 const loudness = () => volume("musicVolume", [0, 30, 60, 100][settings.musicLevel || 2]) / 100;
-const wantMusic = () => "theme" in settings && !settings.noMusic && !launching && !document.hidden && document.hasFocus() && !body.classList.contains("playing");
+const wantMusic = () => "theme" in settings && !settings.noMusic && !launching && !booting && !document.hidden && document.hasFocus() && !body.classList.contains("playing");
 function stopBand(b, secs) { b.gone = true; const g = b.main.gain, t = b.c.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + secs); setTimeout(() => b.c.close(), secs * 1000 + 200); }
 function music() {
   const on = wantMusic(), file = settings.musicFile && settings.musicFile !== ownBroken ? settings.musicFile : "";
@@ -1100,7 +1171,12 @@ addEventListener("contextmenu", e => {
   gameMenu(g, spot.id === "stage" ? $("#play") : spot, e.button === 2 ? { x: e.clientX, y: e.clientY } : null);
 });
 addEventListener("pointerdown", () => body.classList.add("mouse"), true);
-addEventListener("pointermove", e => { if (e.movementX || e.movementY) body.classList.remove("nocursor"); }, { passive: true });
+let glide = 0;
+addEventListener("pointermove", e => {
+  if (e.movementX || e.movementY) body.classList.remove("nocursor");
+  if (glide) return; // the artwork leans a little away from the pointer
+  glide = requestAnimationFrame(() => { glide = 0; $("#backdrop").style.setProperty("--lean", `${((.5 - e.clientX / innerWidth) * 1.1).toFixed(2)}rem ${((.5 - e.clientY / innerHeight) * .7).toFixed(2)}rem`); });
+}, { passive: true });
 // The first press during the opening scene or a launch only skips it.
 for (const kind of ["keydown", "click", "contextmenu"]) addEventListener(kind, e => {
   if (!booting && !launching) return;
@@ -1173,5 +1249,5 @@ document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFor(
 const clock = () => { $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
 clock(); setInterval(clock, 5000); setInterval(poll, 2000);
 addEventListener("focus", () => { if (Date.now() - lastScan > 15e3) load(true).catch(() => {}); });
-get("address").then(a => { base = a; return load(false); }).then(() => { lastScan = Date.now(); loaded = true; readSamples().then(() => playSample("start")); go("home"); setTimeout(endBoot, settings.skipIntro ? 0 : Math.max(0, 2300 - (Date.now() - booting))); checkTandem(false); setInterval(() => checkTandem(false), 6 * 3600e3); }).catch(() => { loaded = true; endBoot(); toast("Couldn't load your library. Close Tandem and open it again."); });
+get("address").then(a => { base = a; return load(false); }).then(() => { lastScan = Date.now(); loaded = true; go("home"); const files = readSamples(); if (settings.skipIntro) { endBoot(); files.then(() => playSample("start")); } else Promise.race([files, new Promise(f => setTimeout(f, 400))]).then(() => { if (booting) startScene(); }); checkTandem(false); setInterval(() => checkTandem(false), 6 * 3600e3); }).catch(() => { loaded = true; endBoot(); toast("Couldn't load your library. Close Tandem and open it again."); });
 requestAnimationFrame(pads);

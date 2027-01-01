@@ -338,10 +338,8 @@ body:not([data-view=mods]) #modview,[data-view=mods] #library,[data-view=mods] #
 /* Opening scene */
 #boot{position:fixed;inset:0;z-index:20;pointer-events:none;background:radial-gradient(80% 60% at 50% 60%,#17305f,#0a1226 55%,#05080f);display:grid;place-items:center}
 #boot canvas{position:absolute;inset:0;width:100%;height:100%}
-#boot p{position:relative;font-size:3.4rem;font-weight:200;letter-spacing:.3em;margin-right:-.3em;animation:word 2.2s var(--glide) backwards .25s}
-@keyframes word{from{opacity:0;letter-spacing:.62em;margin-right:-.62em}}
-#boot.gone{opacity:0;transform:scale(1.12);transition:opacity .8s,transform .9s var(--glide)}
-.booting>header,.booting>main{transform:scale(.96)}
+#boot.gone{opacity:0;transform:scale(1.35);transition:opacity .6s ease,transform .9s cubic-bezier(.4,0,.2,1)}
+.booting>header,.booting>main{transform:scale(.94)}
 
 body>*{transition:opacity .5s,transform .6s var(--glide)}
 .booting>header,.booting>main{opacity:0}
@@ -393,7 +391,7 @@ main{position:absolute;inset:0}
 [data-theme=ps4] .act,[data-theme=ps4] #facts div,[data-theme=ps4] .mod,[data-theme=ps4] #recent button,[data-theme=ps4] #menu,[data-theme=ps4] #menu button,[data-theme=ps4] #setpage button:not(.round),[data-theme=ps4] #toast{border-radius:.2rem}
 [data-theme=ps4] #play,[data-theme=ps4] #patch,[data-theme=ps4] #again,[data-theme=ps4] #actions .round,[data-theme=ps4] .ends button{border-radius:.25rem}
 [data-theme=ps4][data-view=home] #title{display:none}
-[data-theme=ps4] #recent button{background:#0e4291}[data-theme=ps4] #boot{background:radial-gradient(80% 70% at 50% 100%,#2f8be0,#0b4ba3 50%,#072c6b)}
+[data-theme=ps4] #recent button{background:#0e4291}
 
 /* PS3 */
 [data-theme=ps3]{--night:#0b0a11;--panel:#25232f;--soft:#cbc9d8;--glass:rgba(20,19,28,.5);--sheet:#211f2b;--accent:#6f6aa6;--tile:5.200rem;--big:5.200rem;--gap:1.100rem;--page:linear-gradient(160deg,#45425d,#100f18 70%);--col:29rem}
@@ -434,7 +432,7 @@ main{position:absolute;inset:0}
 [data-theme=ps3] #play{background:linear-gradient(#fff,#cfcdda)}
 [data-theme=ps3] .act,[data-theme=ps3] #facts div,[data-theme=ps3] .card,[data-theme=ps3] .card .pic,[data-theme=ps3] #recent button,[data-theme=ps3] #menu,[data-theme=ps3] #menu button,[data-theme=ps3] #setpage button:not(.round){border-radius:.45rem}
 [data-theme=ps3] #library{top:8.600rem}[data-theme=ps3] #modview{top:8.600rem}[data-theme=ps3] .round.back{top:9rem}
-[data-theme=ps3] #recent button{background:#2b2938}[data-theme=ps3] #boot{background:radial-gradient(90% 70% at 50% 60%,#4d4a68,#16141f 65%,#0b0a11)}
+[data-theme=ps3] #recent button{background:#2b2938}
 
 /* Xbox */
 [data-theme=xbox]{--night:#0c0c0c;--panel:#2b2b2b;--soft:#cfcfcf;--glass:rgba(38,38,38,.86);--sheet:#232323;--accent:#107c10;--tile:9.200rem;--big:11rem;--gap:.7rem;--page:radial-gradient(60% 80% at 92% -5%,#1c5a1c99,transparent 70%),linear-gradient(160deg,#1f1f1f,#0e0e0e 70%)}
@@ -460,7 +458,7 @@ body[data-theme=xbox]{font-family:"Segoe UI Variable Display","Segoe UI",Commiss
 [data-theme=xbox] #play,[data-theme=xbox] #patch,[data-theme=xbox] #again,[data-theme=xbox] .ends button,[data-theme=xbox] .chip,[data-theme=xbox] .searchbox input,[data-theme=xbox] .mod,[data-theme=xbox] #recent button,[data-theme=xbox] #menu,[data-theme=xbox] #menu button,[data-theme=xbox] #setpage button:not(.round),[data-theme=xbox] #toast{border-radius:.35rem}
 [data-theme=xbox] .chip[aria-pressed=true]{background:#107c10;color:#fff}
 [data-theme=xbox] #recent button{background:#2c2c2c}[data-theme=xbox] #icons button:hover,[data-theme=xbox] #icons button:focus{background:#107c10;color:#fff}
-[data-theme=xbox] #boot{background:radial-gradient(50% 50% at 50% 50%,#125a12,#0b1a0b 60%,#050505)}
+
 [data-theme=ps4] #row{overflow:visible}
 [data-theme=ps4] .card .cap{color:#fff}
 [data-theme=ps4]:not([data-view=home]) #backdrop .shade{background:radial-gradient(90% 60% at 50% 118%,#2a7fce,transparent 72%),linear-gradient(#0a3884,#0a4a9c)!important}
@@ -504,7 +502,6 @@ body:not([data-theme=ps3]) #row{mask-clip:no-clip}
 .chip:active,.round:active,.ends button:active,.act:active,#setpanel button:active{transform:scale(.975)}
 #clock,#meta,.tab{text-shadow:0 .05rem .6rem rgba(0,0,0,.45)}
 #hints{align-items:center}#hints b{display:inline-block;padding:.05rem .6rem;border-radius:1rem;background:rgba(255,255,255,.16);font-size:.88rem;margin-right:.5rem}
-body:not([data-theme]) #boot{background:#05070c}
 #wave .sheet svg{will-change:transform}
 .playing #wave svg,.playing .tile.on,.playing .tile.on::after{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){*,*::after,::view-transition-old(root),::view-transition-new(root){animation:none!important;transition-duration:.01ms!important}}
@@ -524,7 +521,7 @@ body{transition:--tone .8s ease}
 [data-theme=ps5] #launch{background:radial-gradient(circle,rgba(4,6,12,.3),color-mix(in srgb,var(--tone) 18%,rgba(4,6,12,.9)))}
 /* The picture drifts very slowly */
 #backdrop .art.on{animation:sail 40s ease-in-out infinite alternate}
-@keyframes sail{from{scale:1}to{scale:1.06}}
+@keyframes sail{from{scale:1.03}to{scale:1.09}}
 .playing #backdrop .art{animation-play-state:paused}
 /* Chosen tile: a thinner ring that sits closer, with a soft light under it */
 [data-theme=ps5] .tile.on{box-shadow:0 0 0 .17rem rgba(5,7,12,.85),0 0 0 .33rem #fff,0 1rem 2.600rem rgba(0,0,0,.45)}
@@ -584,3 +581,57 @@ body{transition:--tone .8s ease}
 #setpanel .pair>.round{flex:none;width:4.700rem;height:auto;min-height:4.700rem;justify-content:center;border-radius:.9rem;padding:0;margin:0}
 [data-theme=ps4] .slide,[data-theme=ps4] #setpanel .pair>.round{border-radius:.2rem}[data-theme=xbox] .slide,[data-theme=xbox] #setpanel .pair>.round{border-radius:.35rem}[data-theme=ps3] .slide,[data-theme=ps3] #setpanel .pair>.round{border-radius:.45rem}
 .act .shot{filter:brightness(.72)}
+
+/* ---------- Third finish ---------- */
+/* Opening scene */
+#boot{background:#05070c}
+.brand{position:absolute;left:0;right:0;top:46%;display:flex;flex-direction:column;align-items:center}
+.mark{width:11rem;height:11rem;margin-top:-5.500rem;overflow:visible;fill:#fff;stroke:none}
+.mark .far{fill:#4b8dff}.mark .near{fill:#fff}
+[data-theme=ps4] #boot .far{fill:#58b4ff}[data-theme=ps3] #boot .far{fill:#a79fe0}[data-theme=xbox] #boot .far{fill:#2fb52f}
+#boot .brand{opacity:0}#boot.calm .brand{opacity:1;transition:opacity .4s}
+#boot.go .brand{opacity:1}
+#boot.go .far{animation:tileb .95s cubic-bezier(.2,1.250,.35,1) 1.700s backwards}
+#boot.go .near{animation:tilea .95s cubic-bezier(.2,1.250,.35,1) 1.700s backwards}
+@keyframes tilea{from{opacity:0;transform:translate(46px,-46px) scale(.25);transform-origin:98px 160px}25%{opacity:1}to{transform-origin:98px 160px}}
+@keyframes tileb{from{opacity:0;transform:translate(-46px,46px) scale(.25);transform-origin:160px 98px}25%{opacity:1}to{transform-origin:160px 98px}}
+#boot .mark{filter:drop-shadow(0 0 2.400rem rgba(150,190,255,.35))}
+#boot p{margin-top:1.500rem;font-size:3.300rem;font-weight:250;letter-spacing:.2em;margin-right:-.2em;line-height:1.200;-webkit-mask:linear-gradient(100deg,#000 42%,rgba(0,0,0,.55) 50%,#000 58%) 0 0/300% 100%}
+#boot.go p{animation:shine 1.700s ease-in-out 2.350s backwards}
+@keyframes shine{from{-webkit-mask-position:100% 0}to{-webkit-mask-position:0 0}}
+#boot p span{display:inline-block}
+#boot.go p span{animation:letter .8s var(--glide) backwards}
+#boot.go p span:nth-child(1){animation-delay:2.000s}#boot.go p span:nth-child(2){animation-delay:2.060s}#boot.go p span:nth-child(3){animation-delay:2.120s}#boot.go p span:nth-child(4){animation-delay:2.180s}#boot.go p span:nth-child(5){animation-delay:2.240s}#boot.go p span:nth-child(6){animation-delay:2.300s}
+@keyframes letter{from{opacity:0;transform:translateY(1.200rem);filter:blur(.5rem)}}
+/* The home screen lands piece by piece */
+.arriving .tile{animation:land .7s var(--glide) backwards;animation-delay:calc(.12s + var(--i,16)*.035s)}
+@keyframes land{from{opacity:0;translate:3.500rem 0}}
+.arriving #top{animation:fall .7s var(--glide) backwards .1s}@keyframes fall{from{opacity:0;translate:0 -1.600rem}}
+.arriving #stage>*{animation:lift .75s var(--glide) backwards}
+.arriving #meta{animation-delay:.08s!important}.arriving #stage #actions{animation:lift .75s var(--glide) backwards .16s!important}.arriving #cards{animation-delay:.26s!important}
+@keyframes lift{from{opacity:0;translate:0 2rem}}
+[data-view=library] .card{animation:lift .42s var(--glide) backwards;animation-delay:calc(var(--i,0)*.014s)}
+/* Depth and small signs of life */
+#backdrop .art{translate:var(--lean,0 0);transition:opacity .55s ease,transform 1.600s var(--glide),translate 1.100s var(--glide)}
+.tile:not(.on):hover{translate:0 -.25rem}.tile{transition:width .34s var(--glide),height .34s var(--glide),margin .34s var(--glide),border-radius .34s,box-shadow .2s,opacity .25s,translate .2s var(--glide)}
+.flag{position:absolute;z-index:2;right:.35rem;bottom:.35rem;width:1.450rem;height:1.450rem;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,18,.78);box-shadow:0 0 0 1px rgba(255,255,255,.18)}
+.flag svg{width:.9rem;height:.9rem;stroke-width:2.200}.tile.on .flag{right:.55rem;bottom:.55rem}[data-theme=ps4] .tile.on .flag{bottom:3.200rem}
+@property --near{syntax:"<color>";inherits:true;initial-value:#27508f}
+body{transition:--tone .8s ease,--near .7s ease}
+[data-theme=ps5] #backdrop::after{background:radial-gradient(75% 95% at 84% -10%,color-mix(in srgb,var(--near) 42%,transparent),transparent 70%),radial-gradient(60% 80% at 6% 112%,color-mix(in srgb,var(--near) 32%,transparent),transparent 70%),linear-gradient(160deg,#101a30,#080c17 60%)}
+.leaving{opacity:0;transform:scale(.985);transition:opacity .25s,transform .25s}
+/* Every theme keeps its own corners, and its own dark */
+[data-theme=ps4] :is(#tune,#editor,#askform,#keyform){border-radius:.35rem}[data-theme=xbox] :is(#tune,#editor,#askform,#keyform){border-radius:.5rem}[data-theme=ps3] :is(#tune,#editor,#askform,#keyform){border-radius:.8rem}
+[data-theme=ps4] :is(.chip,.searchbox input,.fields input,#askform input,#keyform input,.pickrow button,#recent .pic,#modsort){border-radius:.25rem}
+[data-theme=xbox] :is(.fields input,#askform input,#keyform input,.pickrow button,#recent .pic,#modsort){border-radius:.3rem}
+[data-theme=ps3] :is(.chip,.searchbox input,.fields input,.pickrow button,#recent .pic,#modsort,#play,.ends button,#patch,#again){border-radius:.6rem}
+[data-theme=xbox] #tunegoals .chip[aria-pressed=true],[data-theme=xbox] .ends :is(#tuneapply,#edsave,#askyes,#keysave){background:#107c10;color:#fff}
+[data-theme=ps3].centered #scrim{background:linear-gradient(180deg,rgba(9,8,14,.2),rgba(9,8,14,.95) 78%)}[data-theme=xbox].centered #scrim{background:linear-gradient(180deg,rgba(6,6,6,.2),rgba(6,6,6,.96) 78%)}[data-theme=ps4].centered #scrim{background:linear-gradient(180deg,rgba(3,22,60,.2),rgba(3,20,56,.95) 78%)}
+[data-theme=ps3].centered>#top,[data-theme=ps3].centered>main{transform:none}
+#tuneerror:empty{display:none}#tune .ends{margin-top:.9rem}
+/* About */
+.about{display:flex;align-items:center;gap:1.800rem;padding:.4rem 0 2rem}.about .mark{width:7.500rem;height:7.500rem;margin:0}
+.about b{display:block;font-weight:300;font-size:2.700rem;line-height:1.150}.about span{display:block;color:var(--soft);font-size:1.060rem}
+#toast{display:flex;align-items:center;padding-left:1.700rem;overflow:hidden}#toast::before{content:"";position:absolute;left:.75rem;top:28%;bottom:28%;width:.22rem;border-radius:1rem;background:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::after{animation:none!important}}
+#boot .mark{width:12.500rem;height:12.500rem;margin-top:-6.250rem}#boot p{font-size:3.700rem;font-weight:300}
