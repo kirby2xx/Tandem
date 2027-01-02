@@ -25,8 +25,8 @@ func main() {
 	must(rs.SetIcon(winres.ID(1), ic))
 	rs.SetManifest(winres.AppManifest{Compatibility: winres.Win10AndAbove, DPIAwareness: winres.DPIPerMonitorV2, ExecutionLevel: winres.AsInvoker, UseCommonControlsV6: true, LongPathAware: true})
 	vi := version.Info{}
-	vi.SetFileVersion("2.0.1.0")
-	vi.SetProductVersion("2.0.1.0")
+	vi.SetFileVersion("2.1.0.0")
+	vi.SetProductVersion("2.1.0.0")
 	vi.Set(0x409, version.ProductName, "Tandem")
 	vi.Set(0x409, version.FileDescription, "Tandem")
 	vi.Set(0x409, version.OriginalFilename, "Tandem.exe")

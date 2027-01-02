@@ -2,7 +2,7 @@ Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
 !include x64.nsh
-!define VERSION "2.0.1"
+!define VERSION "2.1.0"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Tandem"
 
 Name "Tandem"

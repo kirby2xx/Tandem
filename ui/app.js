@@ -66,9 +66,46 @@ const time = m => m < 60 ? m + " min" : (m < 600 ? Math.round(m / 6) / 10 : Math
 /* ---------- Pictures ---------- */
 const art = (g, kind) => `/art/${encodeURIComponent(g.id)}/${kind}${g.rev ? "?v=" + g.rev : ""}`;
 const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+/* A cover for games that have none: the name, set as large as its tile allows. */
+const inks = [["#0e4038", "#a5ecca"], ["#4f1726", "#ffb7a8"], ["#15336b", "#accbff"], ["#5a3d05", "#ffd978"], ["#352456", "#d3beff"], ["#11475a", "#97e2f3"], ["#2e3340", "#dfe5f5"]];
+// Shared out along the whole library, so neighbours rarely match.
+const ink = name => { let h = 2166136261; for (const c of name) h = Math.imul(h ^ c.codePointAt(0), 16777619); return inks[((h ^ h >>> 15) >>> 0) % inks.length]; };
+const posterFont = document.fonts.load('800 100px Archivo').catch(() => {}), widths = new Map(), posters = new Map();
+let ruler;
+function lineWidth(text, stretch) { // in ems
+  const key = stretch + text;
+  if (!widths.has(key)) {
+    if (!ruler) { ruler = el("span", { className: "ruler" }); body.append(ruler); }
+    ruler.style.fontStretch = stretch + "%"; ruler.textContent = text;
+    widths.set(key, ruler.getBoundingClientRect().width / 100);
+  }
+  return widths.get(key);
+}
+function layout(name) { // tries each way of breaking the name, and keeps the one that fills the square best
+  if (posters.has(name)) return posters.get(name);
+  const words = name.toUpperCase().replace(/[™®©]/g, "").split(/\s+/).filter(Boolean).slice(0, 7), gaps = words.length - 1;
+  let best = null;
+  for (let cut = 0; cut < 1 << gaps; cut++) {
+    const lines = [words[0]]; for (let i = 0; i < gaps; i++) if (cut >> i & 1) lines.push(words[i + 1]); else lines[lines.length - 1] += " " + words[i + 1];
+    if (lines.length > 5) continue;
+    for (const stretch of [62, 75, 88, 100, 112, 125]) {
+      const sizes = lines.map(l => Math.min(62, 99 / lineWidth(l, stretch))), tall = sizes.reduce((a, b) => a + b * .8, 0);
+      if (tall > 99) continue;
+      const score = tall - lines.length * 2 - Math.max(0, 15 - Math.min(...sizes)) * 5;
+      if (!best || score > best.score) best = { score, stretch, lines, sizes };
+    }
+  }
+  if (!best) { const t = words.join(" "); best = { stretch: 62, lines: [t], sizes: [99 / lineWidth(t, 62)] }; }
+  posters.set(name, best); return best;
+}
+function poster(box, name) {
+  const [back, front] = ink(name);
+  box.style.setProperty("--back", back); box.style.setProperty("--front", front); box.setAttribute("aria-hidden", "true");
+  posterFont.then(() => { const p = layout(name || "?"); box.style.fontStretch = p.stretch + "%"; box.replaceChildren(...p.lines.map((l, i) => { const s = el("span", { textContent: l }); s.style.fontSize = p.sizes[i].toFixed(2) + "cqw"; return s; })); });
+  return box;
+}
 function picture(g, lazy) {
-  const box = el("div", { className: "pic" }), stand = el("div", { className: "standin", textContent: g.name });
-  stand.style.setProperty("--h", hue(g.name));
+  const box = el("div", { className: "pic" }), stand = poster(el("div", { className: "standin" }), g.name);
   const img = el("img", { alt: "", draggable: false, decoding: "async" });
   if (lazy) img.loading = "lazy";
   img.onload = () => { img.classList.add("in"); stand.style.visibility = "hidden"; };
@@ -107,18 +144,18 @@ function backdrop(g) {
   if (wanted === key) return;
   wanted = key;
   const layers = document.querySelectorAll("#backdrop .art");
-  const show = (css, dim = 1, hue = "") => {
+  const show = (css, dim = 1, hue = "", flat = "", word = null) => {
     if (wanted !== key) return;
     if (hue) body.style.setProperty("--tone", hue); else body.style.removeProperty("--tone");
     layer ^= 1;
-    layers[layer].style.backgroundImage = css;
+    layers[layer].style.backgroundImage = css; layers[layer].style.backgroundColor = flat; layers[layer].replaceChildren(...(word ? [word] : []));
     layers[layer].style.filter = dim < 1 ? `brightness(${dim.toFixed(2)})` : "";
     layers[layer].classList.add("on");
     layers[layer ^ 1].classList.remove("on");
   };
   const h = hue(g.name), img = new Image();
   img.onload = () => { const dim = soften(img); show(`url("${img.src}")`, dim, tone); };
-  img.onerror = () => show(`radial-gradient(90% 110% at 78% 8%,hsl(${215 + h * .3} 46% 36%),transparent 70%),linear-gradient(200deg,hsl(${225 + h * .3} 40% 20%),#07090e 85%)`, 1, `hsl(${215 + h * .3} 40% 32%)`);
+  img.onerror = () => { const [back] = ink(g.name); show("none", 1, back, back, poster(el("div", { className: "giant" }), g.name)); };
   img.src = art(g, "hero");
 }
 
@@ -143,7 +180,7 @@ function drawEmpty() {
     el("h1", { textContent: both ? "Steam and Epic aren't on this PC yet" : "No games here yet" }),
     el("p", { textContent: both ? "Install Steam or the Epic Games Launcher and sign in. Your games will show up here." : "Install a game from Steam or Epic and it will show up here." }), again);
 }
-const about = g => [storeName[g.store], g.pinned && "Pinned", g.updatePending && "Update available", !g.installed && "Not installed"].filter(Boolean).join("  ·  ");
+const about = g => [storeName[g.store], g.pinned && "Pinned", g.updatePending && "Update available", !g.installed && "Not installed"].filter(Boolean).map((t, i) => i ? t.toLowerCase() : t).join(", ");
 let rowKey = "";
 function drawRow() {
   const key = JSON.stringify(row.map(g => [g.id, g.name, g.rev, g.running, about(g)]));
@@ -204,13 +241,23 @@ function tidyLogo(img) {
   return out.toDataURL();
 }
 let settle;
+const bestHints = {}; let hintTimer;
+function hintBest(g) { // the card says what it would actually do for this game
+  const say = t => { $("#besthint").textContent = t; };
+  clearTimeout(hintTimer); say(bestHints[g.id] || "Matched to your PC");
+  if (bestHints[g.id] || g.noMods) return;
+  hintTimer = setTimeout(async () => {
+    try { const p = await get(`tune?id=${encodeURIComponent(g.id)}`); bestHints[g.id] = tuneWords(p); if (picked?.id === g.id) say(bestHints[g.id]); } catch { /* the plain words will do */ }
+  }, 450);
+}
+const tuneWords = p => p.missing ? "Open the game once first" : p.changes.length ? `${p.changes.length} change${p.changes.length === 1 ? "" : "s"} suggested` : p.edits ? "Already set for your PC" : "Advice for your PC";
 function drawStage(fresh) {
   body.classList.toggle("playing", games.some(g => g.running));
   const g = picked, stage = $("#stage");
   stage.style.visibility = g ? "" : "hidden";
   if (!g) return;
   clearTimeout(settle);
-  settle = setTimeout(() => { backdrop(g); document.querySelectorAll("#cards .shot").forEach(x => { x.style.backgroundImage = `url("${art(g, "hero")}")`; }); }, fresh ? 130 : 0); // don't load every hero while flicking past
+  settle = setTimeout(() => { backdrop(g); hintBest(g); }, fresh ? 130 : 0); // don't load every hero while flicking past
   $("#name").textContent = g.name;
   const logo = $("#logo"), src = art(g, "logo");
   if (logo.dataset.src !== src) {
@@ -238,8 +285,8 @@ function drawStage(fresh) {
 }
 const tests = {
   installed: ["Installed", g => !g.hidden && g.installed], all: ["All games", g => !g.hidden],
-  steam: ["Steam", g => !g.hidden && g.store === "steam"], epic: ["Epic Games", g => !g.hidden && g.store === "epic"],
-  riot: ["Riot Games", g => !g.hidden && g.store === "riot"], xbox: ["Xbox", g => !g.hidden && g.store === "xbox"], ubisoft: ["Ubisoft", g => !g.hidden && g.store === "ubisoft"],
+  steam: ["Steam", g => !g.hidden && g.store === "steam"], epic: ["Epic", g => !g.hidden && g.store === "epic"],
+  riot: ["Riot", g => !g.hidden && g.store === "riot"], xbox: ["Xbox", g => !g.hidden && g.store === "xbox"], ubisoft: ["Ubisoft", g => !g.hidden && g.store === "ubisoft"],
   own: ["Added by you", g => !g.hidden && g.store === "own"],
   hidden: ["Hidden", g => g.hidden],
 };
@@ -270,10 +317,11 @@ function drawFolders() {
     m.innerHTML = dots; m.dataset.nav = ""; m.dataset.folder = f.id + "-menu"; m.setAttribute("aria-label", `Options for ${f.name}`);
     return [b, m];
   });
+  $("#library .shelf").hidden = !folders.length;
   const add = el("button", { className: "chip new", textContent: folders.length ? "New folder" : "Make a folder", onclick: () => newFolder() });
   add.dataset.nav = ""; add.dataset.folder = "new";
   $("#folders").replaceChildren(...list, add);
-  if (had) (document.querySelector(`[data-folder="${had}"]`) || add).focus();
+  if (had) (document.querySelector(`[data-folder="${had}"]`) || (folders.length ? add : $("#newfolder"))).focus();
 }
 let gridKey = "";
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f™®©'’:.,-]/g, "").toLowerCase();
@@ -906,7 +954,7 @@ function modCard(m, i) {
   const shot = el("div", { className: "shot" + (modSite === "thunderstore" ? " small" : "") });
   shot.style.setProperty("--h", hue(m.name));
   if (m.image) { const img = el("img", { alt: "", loading: "lazy", decoding: "async", draggable: false }); img.onload = () => img.classList.add("in"); img.onerror = () => img.remove(); img.src = "/modart?u=" + encodeURIComponent(m.image); shot.append(img); }
-  const facts = [m.downloads ? short(m.downloads) + " downloads" : m.views ? short(m.views) + " views" : "", m.updated ? "Updated " + ago(m.updated).replace(/^(Today|Yesterday)$/, s => s.toLowerCase()) : ""].filter(Boolean).join("  ·  ");
+  const facts = [m.downloads ? short(m.downloads) + " downloads" : m.views ? short(m.views) + " views" : "", m.updated ? "updated " + ago(m.updated).replace(/^(Today|Yesterday)$/, s => s.toLowerCase()) : ""].filter(Boolean).join(", ");
   const c = el("button", { className: "mod", title: `Open ${m.name} on ${sites[modSite]}`, onclick: async () => { if (await post("link", { url: m.url })) toast(`Opening ${m.name} in your web browser.`); } }, shot,
     el("div", { className: "text" }, el("strong", { textContent: m.name }), el("span", { className: "by", textContent: m.author ? "by " + m.author : "" }), el("span", { className: "sum", textContent: m.summary }), el("span", { className: "by", textContent: facts })));
   c.dataset.nav = ""; c.dataset.mod = i;
@@ -945,12 +993,12 @@ async function openTune(g = picked) {
 function closeTune() { $("#tune").hidden = $("#scrim").hidden = true; body.classList.remove("editing"); tuning = null; (opener?.isConnected && opener.offsetParent ? opener : view === "home" ? tileNow() : view === "hub" ? $("#play") : $("#grid .card"))?.focus({ preventScroll: true }); }
 async function loadTune(goal) {
   const t = tuning, n = ++t.ask;
-  try { const p = await get(`tune?id=${encodeURIComponent(t.g.id)}&goal=${goal}`); if (tuning !== t || t.ask !== n) return; t.plan = p; drawTune(); }
+  try { const p = await get(`tune?id=${encodeURIComponent(t.g.id)}&goal=${goal}`); if (tuning !== t || t.ask !== n) return; t.plan = p; if (!goal) { bestHints[t.g.id] = tuneWords(p); $("#besthint").textContent = bestHints[picked?.id] || "Matched to your PC"; } drawTune(); }
   catch { if (tuning === t) $("#tuneerror").textContent = "Tandem couldn't check this game. Try again."; }
 }
 function drawTune() {
   const { g, plan: p } = tuning, h = p.hardware;
-  $("#tunepc").textContent = [chip(h.gpu) || "Unknown graphics card", chip(h.cpu), h.ram && `${h.ram} GB memory`, h.width && `${h.width} × ${h.height}` + (h.hz > 1 ? ` at ${h.hz} Hz` : "")].filter(Boolean).join("  ·  ");
+  $("#tunepc").textContent = [chip(h.gpu) || "Unknown graphics card", chip(h.cpu), h.ram && `${h.ram} GB memory`, h.width && `${h.width} × ${h.height}` + (h.hz > 1 ? ` at ${h.hz} Hz` : "")].filter(Boolean).join(", ");
   $("#tunehz").hidden = !(h.maxHz > h.hz + 1);
   $("#tunehz").textContent = `Your screen can run at ${h.maxHz} Hz but Windows is using ${h.hz}. Open display settings`;
   const had = document.activeElement?.dataset?.goal;
@@ -1267,7 +1315,7 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => go(t.dataset.go
 $("#play").onclick = play; $("#more").onclick = () => gameMenu(); $("#gear").onclick = () => openSettings(); $("#setback").onclick = closeSettings; $("#handle").onclick = openCenter; $("#back").onclick = back;
 $("#find").onclick = () => toLibrary(true); $("#scrim").onclick = () => { if (centerOpen()) closeCenter(); else if (!modal()) closeMenu(); };
 $("#askform").onsubmit = e => { e.preventDefault(); const v = $("#askbox").value.trim(); if (v && answer) answer(v); else refuse("Give the folder a name first."); }; $("#askno").onclick = closeAsk;
-$("#pickme").onclick = () => { passed = []; pickForMe(); }; $("#again").onclick = pickForMe; $("#add").onclick = addGame; $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
+$("#pickme").onclick = () => { passed = []; pickForMe(); }; $("#again").onclick = pickForMe; $("#add").onclick = addGame; $("#newfolder").onclick = () => newFolder(); $("#updates").onclick = updatesMenu; $("#patch").onclick = () => updateGames("steam");
 $("#editor").onsubmit = e => { e.preventDefault(); saveEditor(); }; $("#edcancel").onclick = closeEditor; $("#edname").oninput = drawEditor;
 $("#mods").onclick = () => openMods(picked); $("#modback").onclick = () => { $("#mq").value = ""; back(); };
 let typingMods; $("#mq").oninput = () => { clearTimeout(typingMods); typingMods = setTimeout(loadMods, 450); };
